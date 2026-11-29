@@ -2,6 +2,8 @@ import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react
 import Timeline from './components/Timeline'
 import Bounty from './components/Bounty'
 import DailyProblems from './components/DailyProblems'
+import Gym from './components/Gym'
+import GymWorkspace from './components/GymWorkspace'
 import Profile from './components/Profile'
 import ProblemWorkspace from './components/ProblemWorkspace'
 import './App.css'
@@ -26,14 +28,20 @@ function Navigation() {
           >
             <span>Bounty</span>
           </Link>
-          <Link 
-            to="/daily" 
+          <Link
+            to="/daily"
             className={`nav-link ${location.pathname === '/daily' ? 'active' : ''}`}
           >
             <span>Daily</span>
           </Link>
-          <Link 
-            to="/profile" 
+          <Link
+            to="/gym"
+            className={`nav-link ${location.pathname.startsWith('/gym') ? 'active' : ''}`}
+          >
+            <span>Gym</span>
+          </Link>
+          <Link
+            to="/profile"
             className={`nav-link ${location.pathname === '/profile' ? 'active' : ''}`}
           >
             <span>Profile</span>
@@ -53,6 +61,8 @@ function App() {
           <Route path="/" element={<Timeline />} />
           <Route path="/bounty" element={<Bounty />} />
           <Route path="/daily" element={<DailyProblems />} />
+          <Route path="/gym" element={<Gym />} />
+          <Route path="/gym/:gymId" element={<GymWorkspace />} />
           <Route path="/problem/:contestId/:index" element={<ProblemWorkspace />} />
           <Route path="/profile" element={<Profile />} />
         </Routes>

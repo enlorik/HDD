@@ -1,0 +1,13 @@
+{
+  "id": "neerc-2017-j-journey",
+  "title": "Journey from Petersburg to Moscow",
+  "letter": "J",
+  "contestName": "NEERC 2017 (Northeastern European Regional Contest)",
+  "gymUrl": "https://codeforces.com/gym/101630/problem/J",
+  "sourceUrl": "https://neerc.ifmo.ru/archive/2017/neerc-2017-tests.zip",
+  "timeLimitSeconds": 3,
+  "memoryLimitBytes": 536870912,
+  "testCount": 132,
+  "testDir": "tests",
+  "testNamePattern": "###"
+}

@@ -1,0 +1,360 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import CodeMirror from '@uiw/react-codemirror';
+import { ikEditorExtensions } from './kotlinCodeMirrorTheme';
+import './ProblemWorkspace.css';
+import './GymWorkspace.css';
+
+const DEFAULT_KOTLIN_STARTER = `fun main() {
+    // solve here
+}`;
+
+function draftStorageKey(gymId) {
+  return `hdd-gym-draft-${gymId}`;
+}
+
+function loadDraft(storageKey) {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    return saved === null ? DEFAULT_KOTLIN_STARTER : saved;
+  } catch {
+    return DEFAULT_KOTLIN_STARTER;
+  }
+}
+
+const FAILURE_LABEL = {
+  mismatch: 'Wrong answer',
+  runtime_error: 'Runtime error',
+  time_limit: 'Time limit exceeded',
+};
+
+function GymResult({ runStatus, runResult, runError }) {
+  if (runStatus === 'idle') {
+    return <p className="gym-run-placeholder">Run against the real test set to see results here.</p>;
+  }
+  if (runStatus === 'running') {
+    return <p className="gym-run-placeholder">Compiling and running against the full test set…</p>;
+  }
+  if (runStatus === 'error') {
+    return <p className="gym-run-error">{runError}</p>;
+  }
+  if (!runResult) {
+    return <p className="gym-run-placeholder">No result returned.</p>;
+  }
+
+  if (runResult.status === 'compilation_error' || runResult.status === 'internal_error') {
+    return (
+      <div className="gym-result-card gym-result-card--fail">
+        <div className="gym-result-status">
+          {runResult.status === 'internal_error' ? 'Compilation timed out' : 'Compilation error'}
+        </div>
+        <pre className="gym-result-pre">{runResult.compileOutput}</pre>
+      </div>
+    );
+  }
+
+  const allPassed = runResult.failedTest === null;
+
+  return (
+    <div className={`gym-result-card ${allPassed ? 'gym-result-card--ok' : 'gym-result-card--fail'}`}>
+      <div className="gym-result-status">
+        {allPassed
+          ? `Accepted — ${runResult.passedCount} / ${runResult.total} tests passed`
+          : `${FAILURE_LABEL[runResult.failedTest.status] ?? runResult.failedTest.status} on test ${runResult.failedTest.index} — ${runResult.passedCount} / ${runResult.total} passed before this`}
+      </div>
+
+      {!allPassed && (
+        <>
+          <div className="gym-result-cols">
+            <div className="gym-result-col">
+              <div className="gym-result-label">Expected</div>
+              <pre className="gym-result-pre">{runResult.failedTest.expected}</pre>
+            </div>
+            <div className="gym-result-col">
+              <div className="gym-result-label">Your output</div>
+              <pre className="gym-result-pre">{runResult.failedTest.stdout ?? '(no output)'}</pre>
+            </div>
+          </div>
+          {runResult.failedTest.stderr && (
+            <>
+              <div className="gym-result-label">Stderr</div>
+              <pre className="gym-result-pre gym-result-pre--err">{runResult.failedTest.stderr}</pre>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function GymWorkspace() {
+  const { gymId } = useParams();
+
+  const storageKey = useMemo(() => draftStorageKey(gymId), [gymId]);
+  const [code, setCode] = useState(() => loadDraft(storageKey));
+  const [hasEdited, setHasEdited] = useState(false);
+  const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
+  const [leftWidth, setLeftWidth] = useState(320);
+  const containerRef = useRef(null);
+  const runAbortRef = useRef(null);
+
+  const [problemStatus, setProblemStatus] = useState('loading'); // 'loading' | 'ok' | 'error'
+  const [problem, setProblem] = useState(null);
+  const [problemError, setProblemError] = useState('');
+
+  const [runStatus, setRunStatus] = useState('idle'); // 'idle' | 'running' | 'done' | 'error'
+  const [runResult, setRunResult] = useState(null);
+  const [runError, setRunError] = useState('');
+
+  useEffect(() => {
+    setCode(loadDraft(storageKey));
+    setHasEdited(false);
+    setRunStatus('idle');
+    setRunResult(null);
+    setRunError('');
+    return () => { runAbortRef.current?.abort(); };
+  }, [storageKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setProblemStatus('loading');
+      try {
+        const res = await fetch('/api/gym/problems');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        const found = (data.problems || []).find((p) => p.id === gymId);
+        if (cancelled) return;
+        if (!found) {
+          setProblemError('Unknown gym problem.');
+          setProblemStatus('error');
+          return;
+        }
+        setProblem(found);
+        setProblemStatus('ok');
+      } catch (err) {
+        if (!cancelled) {
+          setProblemError(err.message || 'Failed to load problem.');
+          setProblemStatus('error');
+        }
+      }
+    }
+    load();
+    return () => { cancelled = true; };
+  }, [gymId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, code);
+    } catch (error) {
+      console.error('Failed to save gym draft:', error);
+    }
+  }, [code, storageKey]);
+
+  const handleEditorChange = useCallback((value) => {
+    setCode(value);
+    setHasEdited(true);
+  }, []);
+
+  const handleEditorUpdate = useCallback((viewUpdate) => {
+    const { state } = viewUpdate.view;
+    const line = state.doc.lineAt(state.selection.main.head);
+    const nextLine = line.number;
+    const nextCol = state.selection.main.head - line.from + 1;
+    setCursorPos(prev =>
+      (prev.line === nextLine && prev.col === nextCol) ? prev : { line: nextLine, col: nextCol }
+    );
+  }, []);
+
+  const editorBasicSetup = useMemo(() => ({
+    tabSize: 4,
+    highlightActiveLine: true,
+    foldGutter: true,
+  }), []);
+
+  const canRun = problemStatus === 'ok' && runStatus !== 'running';
+
+  const handleRun = async () => {
+    if (!canRun) return;
+    const controller = new AbortController();
+    runAbortRef.current = controller;
+    setRunStatus('running');
+    setRunResult(null);
+    setRunError('');
+    try {
+      const res = await fetch(`/api/run/gym/${gymId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setRunResult(data);
+      setRunStatus('done');
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      setRunError(err.message || 'Failed to run against the test set.');
+      setRunStatus('error');
+    }
+  };
+
+  const handleResetDraft = () => {
+    const shouldReset = window.confirm('Reset this local draft to the Kotlin starter code?');
+    if (!shouldReset) return;
+    setCode(DEFAULT_KOTLIN_STARTER);
+    setHasEdited(true);
+  };
+
+  const handleDividerMouseDown = useCallback((e) => {
+    e.preventDefault();
+    const onMouseMove = (ev) => {
+      if (!containerRef.current) return;
+      const left = containerRef.current.getBoundingClientRect().left;
+      setLeftWidth(Math.min(800, Math.max(220, ev.clientX - left)));
+    };
+    const onMouseUp = () => {
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+    };
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+  }, []);
+
+  return (
+    <div className="problem-workspace-page">
+      <div
+        ref={containerRef}
+        className="problem-workspace-layout"
+        style={{ '--left-pane-width': `${leftWidth}px` }}
+      >
+        <aside className="problem-workspace-panel problem-workspace-panel--statement">
+          <div className="problem-workspace-section-label">Gym — Real Full Tests</div>
+
+          {problemStatus === 'loading' && <p className="problem-workspace-stmt-loading">Loading…</p>}
+
+          {problemStatus === 'error' && (
+            <p className="problem-workspace-stmt-error">{problemError}</p>
+          )}
+
+          {problemStatus === 'ok' && problem && (
+            <>
+              <h1 className="problem-workspace-title">
+                {problem.letter}. {problem.title}
+              </h1>
+              <div className="problem-workspace-problem-id">{problem.contestName}</div>
+
+              <div className="problem-workspace-limits">
+                <span className="problem-workspace-limit-item">⏱ {problem.timeLimitSeconds}s</span>
+                <span className="problem-workspace-limit-item">
+                  🗄 {Math.round(problem.memoryLimitBytes / (1024 * 1024))} MB
+                </span>
+              </div>
+
+              <div className="problem-workspace-meta">
+                <span className="problem-workspace-badge">{problem.testCount} real tests</span>
+              </div>
+
+              <div className="gym-statement-notice">
+                <p>
+                  This problem's statement isn't reproduced here — read it on
+                  the original Codeforces Gym page, then come back and solve
+                  it against the real test data below.
+                </p>
+                <a
+                  href={problem.gymUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="problem-workspace-link"
+                >
+                  Read the problem statement on Codeforces Gym ↗
+                </a>
+              </div>
+
+              <div className="gym-statement-notice gym-statement-notice--muted">
+                <p>
+                  Checked against the real full test set published by the
+                  contest organizer, not just public samples.
+                </p>
+                <a
+                  href={problem.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="problem-workspace-link problem-workspace-link--secondary"
+                >
+                  Test data source ↗
+                </a>
+              </div>
+            </>
+          )}
+        </aside>
+
+        <div
+          className="problem-workspace-divider"
+          onMouseDown={handleDividerMouseDown}
+          role="separator"
+          aria-label="Resize panels"
+        />
+
+        <section className="problem-workspace-main">
+          <div className="problem-workspace-panel problem-workspace-panel--editor">
+            <div className="problem-workspace-header">
+              <div className="problem-workspace-editor-tabs">
+                <span className="problem-workspace-lang-tab">
+                  <span className="problem-workspace-lang-dot" />
+                  Kotlin
+                </span>
+              </div>
+              <div className="problem-workspace-actions">
+                <button
+                  type="button"
+                  className={canRun ? 'problem-workspace-run-btn' : 'problem-workspace-placeholder-btn'}
+                  disabled={!canRun}
+                  onClick={handleRun}
+                >
+                  {runStatus === 'running' ? 'Running…' : '▶ Run Full Tests'}
+                </button>
+                <button
+                  type="button"
+                  className="problem-workspace-reset-btn"
+                  onClick={handleResetDraft}
+                  title="Reset this draft to the Kotlin starter code"
+                >
+                  ↺ Reset
+                </button>
+              </div>
+            </div>
+
+            <CodeMirror
+              value={code}
+              onChange={handleEditorChange}
+              onUpdate={handleEditorUpdate}
+              theme="none"
+              extensions={ikEditorExtensions}
+              placeholder={DEFAULT_KOTLIN_STARTER}
+              basicSetup={editorBasicSetup}
+              className="problem-workspace-editor-cm"
+              aria-label="Kotlin code editor"
+            />
+
+            <div className="problem-workspace-editor-statusbar">
+              <span>{hasEdited ? 'Saved' : 'No changes'}</span>
+              <span>Ln {cursorPos.line}, Col {cursorPos.col}</span>
+            </div>
+          </div>
+
+          <div className="problem-workspace-panel problem-workspace-panel--results">
+            <div className="problem-workspace-results-tabs">
+              <span className="problem-workspace-results-tab problem-workspace-results-tab--active">
+                Test Result
+              </span>
+            </div>
+            <GymResult runStatus={runStatus} runResult={runResult} runError={runError} />
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export default GymWorkspace;

@@ -12,6 +12,7 @@ import https from 'https';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { parseCFProblemStatement } from './cfStatementParser.js';
+import { listGymProblems, runGymProblem } from './gymRunner.js';
 import { parseLimits } from './judge0.js';
 import { runKotlinSamplesLocal } from './localKotlinRunner.js';
 
@@ -56,6 +57,15 @@ const rateLimit = makeRateLimiter(60_000, 60);
 
 // Code execution: much stricter — 10 runs/minute per IP
 const runRateLimit = makeRateLimiter(60_000, 10);
+
+// Gym full-test runs are much heavier (compile + up to ~150 sequential JVM
+// invocations, ~15-20s of real CPU time per request) and this box has no
+// per-request sandbox isolation — so both a tighter per-IP rate limit and a
+// small global concurrency cap, to keep one burst of requests from starving
+// the single Node process's child-process slots for everyone else.
+const gymRunRateLimit = makeRateLimiter(60_000, 3);
+const MAX_CONCURRENT_GYM_RUNS = 2;
+let activeGymRuns = 0;
 
 // ---------------------------------------------------------------------------
 // Serve static assets produced by `npm run build`
@@ -103,6 +113,59 @@ app.post('/api/run/kotlin-samples', runRateLimit, async (req, res) => {
   } catch (err) {
     console.error('[run] Local Kotlin runner error:', err.message);
     return res.status(502).json({ error: 'Failed to execute code. Please try again.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Gym problem list: GET /api/gym/problems
+// Returns the manifests for every curated Gym problem with real, full test
+// data ingested under gymData/ - see docs/codeforces-full-test-access-research.md
+// for how each one was sourced.
+// ---------------------------------------------------------------------------
+app.get('/api/gym/problems', rateLimit, async (_req, res) => {
+  try {
+    const problems = await listGymProblems();
+    return res.json({ problems });
+  } catch (err) {
+    console.error('[gym] Failed to list gym problems:', err.message);
+    return res.status(500).json({ error: 'Failed to load gym problem list.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Run against a Gym problem's real full test set: POST /api/run/gym/:gymId
+// Accepts { code }. Stops at the first failing test, like a real judge.
+// ---------------------------------------------------------------------------
+app.post('/api/run/gym/:gymId', gymRunRateLimit, async (req, res) => {
+  const { gymId } = req.params;
+  const { code } = req.body ?? {};
+
+  if (typeof code !== 'string') {
+    return res.status(400).json({ error: 'code must be a string.' });
+  }
+  if (code.length > 100_000) {
+    return res.status(400).json({ error: 'code exceeds maximum allowed size.' });
+  }
+  if (!/^[a-z0-9-]+$/.test(gymId)) {
+    return res.status(400).json({ error: 'Invalid gym problem id.' });
+  }
+
+  if (activeGymRuns >= MAX_CONCURRENT_GYM_RUNS) {
+    return res.status(429).json({ error: 'Server is busy running other submissions — please try again in a moment.' });
+  }
+
+  activeGymRuns += 1;
+  try {
+    const result = await runGymProblem(code, gymId);
+    return res.json(result);
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      return res.status(404).json({ error: 'Unknown gym problem.' });
+    }
+    console.error('[gym] Gym runner error:', err.message);
+    return res.status(502).json({ error: 'Failed to execute code. Please try again.' });
+  } finally {
+    activeGymRuns -= 1;
   }
 });
 

@@ -31,7 +31,7 @@ function kotlincBin() {
   return process.env.KOTLINC_BIN || 'kotlinc';
 }
 
-function javaBin() {
+export function javaBin() {
   return process.env.JAVA_BIN || 'java';
 }
 
@@ -40,7 +40,7 @@ function javaBin() {
  * (and its children) if it doesn't finish in time, and a maxBuffer-style
  * cap on collected output so a runaway println loop can't exhaust memory.
  */
-function runWithTimeout(command, args, { cwd, input, timeoutMs, env }) {
+export function runWithTimeout(command, args, { cwd, input, timeoutMs, env }) {
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd, env: env ?? process.env });
 
@@ -86,50 +86,65 @@ function runWithTimeout(command, args, { cwd, input, timeoutMs, env }) {
 }
 
 /**
+ * Compile user Kotlin code to a jar in a fresh disposable temp dir.
+ * Shared by the sample runner below and the Gym full-test runner, which
+ * both need "compile once, run the same jar against many inputs."
+ *
+ * Returns { workDir, jarPath, compileError, compileTimedOut } -
+ * compileError is a ready-to-display message (compilation failure or
+ * compile timeout) or null on success. compileTimedOut distinguishes "the
+ * compiler itself hung" (internal_error) from "the compiler ran and
+ * rejected the code" (compilation_error) - callers map these to different
+ * result statuses, matching the pre-refactor behavior. Caller owns workDir
+ * and must rm() it when done.
+ */
+export async function compileKotlin(code) {
+  const sourceCode = await expandKotlinLibrary(code);
+  const workDir = await mkdtemp(path.join(tmpdir(), 'hdd-kotlin-'));
+  const sourcePath = path.join(workDir, 'Main.kt');
+  const jarPath = path.join(workDir, 'main.jar');
+
+  await writeFile(sourcePath, sourceCode, 'utf-8');
+
+  const compile = await runWithTimeout(
+    kotlincBin(),
+    [sourcePath, '-include-runtime', '-d', jarPath],
+    { cwd: workDir, timeoutMs: COMPILE_TIMEOUT_MS }
+  );
+
+  if (compile.timedOut) {
+    return { workDir, jarPath: null, compileError: 'Compilation timed out.', compileTimedOut: true };
+  }
+  if (compile.code !== 0) {
+    return {
+      workDir,
+      jarPath: null,
+      compileError: compile.stderr || compile.stdout || 'Compilation failed.',
+      compileTimedOut: false,
+    };
+  }
+  return { workDir, jarPath, compileError: null, compileTimedOut: false };
+}
+
+/**
  * Compile + run user Kotlin code against each sample's stdin, comparing
  * actual vs. expected stdout per sample. Returns the same shape the
  * Judge0-backed runKotlinSamples() returns, so server.js and the frontend
  * don't need to know which backend produced it.
  */
 export async function runKotlinSamplesLocal(code, samples, { cpu_time_limit }) {
-  const sourceCode = await expandKotlinLibrary(code);
-  const workDir = await mkdtemp(path.join(tmpdir(), 'hdd-kotlin-'));
-  const sourcePath = path.join(workDir, 'Main.kt');
-  const jarPath = path.join(workDir, 'main.jar');
+  const { workDir, jarPath, compileError, compileTimedOut } = await compileKotlin(code);
 
   try {
-    await writeFile(sourcePath, sourceCode, 'utf-8');
-
-    const compile = await runWithTimeout(
-      kotlincBin(),
-      [sourcePath, '-include-runtime', '-d', jarPath],
-      { cwd: workDir, timeoutMs: COMPILE_TIMEOUT_MS }
-    );
-
-    if (compile.timedOut) {
-      const message = 'Compilation timed out.';
+    if (compileError) {
       return samples.map((s, i) => ({
         sample: i + 1,
-        status: 'internal_error',
-        matches: false,
-        stdout: null,
-        expected: s.output,
-        stderr: message,
-        compileOutput: message,
-        time: null,
-        memory: null,
-      }));
-    }
-
-    if (compile.code !== 0) {
-      return samples.map((s, i) => ({
-        sample: i + 1,
-        status: 'compilation_error',
+        status: compileTimedOut ? 'internal_error' : 'compilation_error',
         matches: false,
         stdout: null,
         expected: s.output,
         stderr: null,
-        compileOutput: compile.stderr || compile.stdout || 'Compilation failed.',
+        compileOutput: compileError,
         time: null,
         memory: null,
       }));
