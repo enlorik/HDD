@@ -1,0 +1,264 @@
+#!/usr/bin/env node
+/**
+ * Ingests problems from an official NEERC (or similarly-structured
+ * ICPC regional) test archive into gymData/, ready for gymRunner.js to
+ * serve.
+ *
+ * This is a dev-time/maintenance tool, run manually by a human when
+ * adding a new contest - it is NOT part of the deployed app and is not
+ * invoked at request time. It shells out to system archive tools
+ * (unzip/7z/unrar) since the container format varies by contest year
+ * (confirmed during research: some years ship .zip, others .7z/.rar).
+ *
+ * Usage:
+ *   node scripts/ingestNeercContest.mjs \
+ *     --archive https://neerc.ifmo.ru/archive/2017/neerc-2017-tests.zip \
+ *     --contest-name "NEERC 2017 (Northeastern European Regional Contest)" \
+ *     --gym-contest-id 101630 \
+ *     --id-prefix neerc-2017 \
+ *     [--only J,K] [--force]
+ *
+ * How a contest's problems are discovered: every contest archive ships a
+ * challenge.xml at its root with one <problem-ref> per problem, giving the
+ * authoritative letter -> folder-name -> title mapping (confirmed during
+ * research - this is more reliable than guessing from solution writeups).
+ * Interactive problems (detected via an <interactor> element in that
+ * problem's problem.xml) are skipped - this runner has no interactor
+ * support, and research flagged these must be excluded from scope.
+ */
+
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync,
+  readFileSync, rmSync, writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const GYM_DATA_ROOT = path.join(__dirname, '..', 'gymData');
+const CACHE_DIR = path.join(__dirname, '.archive-cache');
+
+function parseArgs(argv) {
+  const args = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith('--')) {
+      const key = argv[i].slice(2);
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('--')) {
+        args[key] = true;
+      } else {
+        args[key] = next;
+        i++;
+      }
+    }
+  }
+  return args;
+}
+
+function downloadArchive(url) {
+  mkdirSync(CACHE_DIR, { recursive: true });
+  const filename = createHash('sha1').update(url).digest('hex') + '-' + path.basename(url);
+  const dest = path.join(CACHE_DIR, filename);
+  if (existsSync(dest)) {
+    console.log(`[cache] Using cached archive: ${dest}`);
+    return dest;
+  }
+  console.log(`[download] Fetching ${url} ...`);
+  execFileSync('curl', ['-sL', '-o', dest, url], { stdio: 'inherit' });
+  if (!existsSync(dest) || readFileSync(dest).length === 0) {
+    throw new Error(`Download failed or produced an empty file: ${url}`);
+  }
+  return dest;
+}
+
+function extractArchive(archivePath, destDir) {
+  mkdirSync(destDir, { recursive: true });
+  const ext = path.extname(archivePath).toLowerCase();
+  console.log(`[extract] ${archivePath} (${ext}) -> ${destDir}`);
+  if (ext === '.zip') {
+    execFileSync('unzip', ['-q', '-o', archivePath, '-d', destDir]);
+  } else if (ext === '.7z') {
+    execFileSync('7z', ['x', `-o${destDir}`, '-y', archivePath]);
+  } else if (ext === '.rar') {
+    execFileSync('unrar', ['x', '-y', archivePath, destDir + '/']);
+  } else {
+    throw new Error(`Unrecognized archive extension: ${ext}. Expected .zip, .7z, or .rar.`);
+  }
+}
+
+function xmlAttr(tag, name) {
+  const m = tag.match(new RegExp(`${name}\\s*=\\s*"([^"]*)"`));
+  return m ? m[1] : null;
+}
+
+function parseChallengeXml(xml) {
+  const refs = [];
+  const re = /<problem-ref\b([\s\S]*?)\/>/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    const tag = m[1];
+    refs.push({
+      alias: xmlAttr(tag, 'alias'),
+      problemId: xmlAttr(tag, 'problem-id'),
+      name: xmlAttr(tag, 'name'),
+    });
+  }
+  return refs;
+}
+
+function parseTimeLimitSeconds(str) {
+  // e.g. "3s" -> 3. Archives observed so far only use whole seconds.
+  const m = str.match(/^(\d+(?:\.\d+)?)s$/);
+  if (!m) throw new Error(`Unrecognized time-limit format: ${str}`);
+  return parseFloat(m[1]);
+}
+
+function parseProblemXml(xml) {
+  const isInteractive = /<interactor\b/.test(xml);
+
+  const testsetMatch = xml.match(/<testset\b([\s\S]*?)\/>/);
+  if (!testsetMatch) throw new Error('No <testset> element found in problem.xml');
+  const testsetTag = testsetMatch[1];
+
+  const testCount = parseInt(xmlAttr(testsetTag, 'test-count'), 10);
+  const inputHref = xmlAttr(testsetTag, 'input-href'); // e.g. "tests/###"
+  const timeLimitSeconds = parseTimeLimitSeconds(xmlAttr(testsetTag, 'time-limit'));
+  const memoryLimitBytes = parseInt(xmlAttr(testsetTag, 'memory-limit'), 10);
+
+  const testDir = path.dirname(inputHref); // "tests"
+  const testNamePattern = path.basename(inputHref); // "###" or "##"
+
+  let checkerFile = null;
+  const verifierMatch = xml.match(/<verifier\b[^>]*type\s*=\s*"%testlib"[^>]*>([\s\S]*?)<\/verifier>/);
+  if (verifierMatch) {
+    const binaryMatch = verifierMatch[1].match(/<binary\b([\s\S]*?)\/>/);
+    if (binaryMatch) checkerFile = xmlAttr(binaryMatch[1], 'file');
+  }
+
+  return { isInteractive, testCount, testDir, testNamePattern, timeLimitSeconds, memoryLimitBytes, checkerFile };
+}
+
+function ingestProblem({ extractedRoot, problemId, alias, name, gymContestId, contestName, idPrefix, archiveUrl, force }) {
+  const problemDir = path.join(extractedRoot, problemId);
+  if (!existsSync(problemDir)) {
+    console.warn(`[skip] ${alias} (${problemId}): folder not found in archive.`);
+    return null;
+  }
+
+  const problemXmlPath = path.join(problemDir, 'problem.xml');
+  if (!existsSync(problemXmlPath)) {
+    console.warn(`[skip] ${alias} (${problemId}): no problem.xml.`);
+    return null;
+  }
+
+  const xml = readFileSync(problemXmlPath, 'utf-8');
+  const parsed = parseProblemXml(xml);
+
+  if (parsed.isInteractive) {
+    console.warn(`[skip] ${alias} (${problemId}): interactive problem, not supported.`);
+    return null;
+  }
+
+  const gymId = `${idPrefix}-${alias.toLowerCase()}-${problemId}`;
+  const targetDir = path.join(GYM_DATA_ROOT, gymId);
+
+  if (existsSync(targetDir) && !force) {
+    console.warn(`[skip] ${alias} (${problemId}): ${gymId} already exists (use --force to overwrite).`);
+    return null;
+  }
+
+  rmSync(targetDir, { recursive: true, force: true });
+  mkdirSync(path.join(targetDir, 'tests'), { recursive: true });
+
+  const srcTestDir = path.join(problemDir, parsed.testDir);
+  const srcFiles = readdirSync(srcTestDir);
+  for (const f of srcFiles) {
+    copyFileSync(path.join(srcTestDir, f), path.join(targetDir, 'tests', f));
+  }
+
+  const meta = {
+    id: gymId,
+    title: name,
+    letter: alias.toUpperCase(),
+    contestName,
+    gymUrl: `https://codeforces.com/gym/${gymContestId}/problem/${alias.toUpperCase()}`,
+    sourceUrl: archiveUrl,
+    timeLimitSeconds: parsed.timeLimitSeconds,
+    memoryLimitBytes: parsed.memoryLimitBytes,
+    testCount: parsed.testCount,
+    testDir: 'tests',
+    testNamePattern: parsed.testNamePattern,
+  };
+
+  if (parsed.checkerFile) {
+    const checkerSrc = path.join(problemDir, parsed.checkerFile);
+    if (existsSync(checkerSrc)) {
+      mkdirSync(path.join(targetDir, 'checker'), { recursive: true });
+      copyFileSync(checkerSrc, path.join(targetDir, 'checker', 'checker.jar'));
+      meta.checkerJar = 'checker/checker.jar';
+    } else {
+      console.warn(`[warn] ${alias} (${problemId}): declared checker "${parsed.checkerFile}" not found, falling back to exact-match grading.`);
+    }
+  }
+
+  writeFileSync(path.join(targetDir, 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
+  console.log(`[ok] ${alias} "${name}" -> gymData/${gymId}/ (${parsed.testCount} tests${meta.checkerJar ? ', with checker' : ', exact-match'})`);
+  return meta;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const required = ['archive', 'contest-name', 'gym-contest-id', 'id-prefix'];
+  for (const r of required) {
+    if (!args[r]) {
+      console.error(`Missing required --${r}`);
+      process.exit(1);
+    }
+  }
+
+  const only = args.only ? String(args.only).split(',').map(s => s.trim().toUpperCase()) : null;
+  const force = Boolean(args.force);
+
+  const archivePath = downloadArchive(args.archive);
+  const extractedRoot = mkdtempSync(path.join(tmpdir(), 'neerc-ingest-'));
+
+  try {
+    extractArchive(archivePath, extractedRoot);
+
+    const challengeXmlPath = path.join(extractedRoot, 'challenge.xml');
+    if (!existsSync(challengeXmlPath)) {
+      throw new Error('challenge.xml not found at archive root - cannot discover problem list.');
+    }
+    const refs = parseChallengeXml(readFileSync(challengeXmlPath, 'utf-8'));
+    console.log(`[discover] Found ${refs.length} problems in challenge.xml`);
+
+    const ingested = [];
+    for (const ref of refs) {
+      if (only && !only.includes(ref.alias.toUpperCase())) continue;
+      const result = ingestProblem({
+        extractedRoot,
+        problemId: ref.problemId,
+        alias: ref.alias,
+        name: ref.name,
+        gymContestId: args['gym-contest-id'],
+        contestName: args['contest-name'],
+        idPrefix: args['id-prefix'],
+        archiveUrl: args.archive,
+        force,
+      });
+      if (result) ingested.push(result);
+    }
+
+    console.log(`\nIngested ${ingested.length} / ${only ? only.length : refs.length} requested problem(s).`);
+  } finally {
+    rmSync(extractedRoot, { recursive: true, force: true });
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -9,5 +9,6 @@
   "memoryLimitBytes": 536870912,
   "testCount": 132,
   "testDir": "tests",
-  "testNamePattern": "###"
+  "testNamePattern": "###",
+  "checkerJar": "checker/checker.jar"
 }

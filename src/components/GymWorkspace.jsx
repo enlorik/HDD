@@ -75,6 +75,12 @@ function GymResult({ runStatus, runResult, runError }) {
               <pre className="gym-result-pre">{runResult.failedTest.stdout ?? '(no output)'}</pre>
             </div>
           </div>
+          {runResult.failedTest.checkerMessage && (
+            <>
+              <div className="gym-result-label">Checker message</div>
+              <pre className="gym-result-pre">{runResult.failedTest.checkerMessage}</pre>
+            </>
+          )}
           {runResult.failedTest.stderr && (
             <>
               <div className="gym-result-label">Stderr</div>
