@@ -1,0 +1,14 @@
+{
+  "id": "neerc-2017-c-connections",
+  "title": "Connections",
+  "letter": "C",
+  "contestName": "NEERC 2017 (Northeastern European Regional Contest)",
+  "gymUrl": "https://codeforces.com/gym/101630/problem/C",
+  "sourceUrl": "https://neerc.ifmo.ru/archive/2017/neerc-2017-tests.zip",
+  "timeLimitSeconds": 3,
+  "memoryLimitBytes": 536870912,
+  "testCount": 29,
+  "testDir": "tests",
+  "testNamePattern": "##",
+  "checkerJar": "checker/checker.jar"
+}

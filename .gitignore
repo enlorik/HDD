@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Downloaded contest archives cached by scripts/ingestNeercContest.mjs -
+# large binary files, re-downloadable, never meant to be committed.
+scripts/.archive-cache
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

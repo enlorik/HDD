@@ -1,0 +1,14 @@
+{
+  "id": "neerc-2017-k-knapsack",
+  "title": "Knapsack Cryptosystem",
+  "letter": "K",
+  "contestName": "NEERC 2017 (Northeastern European Regional Contest)",
+  "gymUrl": "https://codeforces.com/gym/101630/problem/K",
+  "sourceUrl": "https://neerc.ifmo.ru/archive/2017/neerc-2017-tests.zip",
+  "timeLimitSeconds": 3,
+  "memoryLimitBytes": 536870912,
+  "testCount": 83,
+  "testDir": "tests",
+  "testNamePattern": "##",
+  "checkerJar": "checker/checker.jar"
+}

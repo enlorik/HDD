@@ -1,0 +1,14 @@
+{
+  "id": "neerc-2017-d-design",
+  "title": "Designing the Toy",
+  "letter": "D",
+  "contestName": "NEERC 2017 (Northeastern European Regional Contest)",
+  "gymUrl": "https://codeforces.com/gym/101630/problem/D",
+  "sourceUrl": "https://neerc.ifmo.ru/archive/2017/neerc-2017-tests.zip",
+  "timeLimitSeconds": 3,
+  "memoryLimitBytes": 536870912,
+  "testCount": 101,
+  "testDir": "tests",
+  "testNamePattern": "###",
+  "checkerJar": "checker/checker.jar"
+}

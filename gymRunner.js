@@ -13,11 +13,13 @@
  * for no benefit to the user.
  */
 
-import { readFile, readdir, rm } from 'node:fs/promises';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileKotlin, javaBin, runWithTimeout } from './localKotlinRunner.js';
 import { outputsMatch } from './outputNormalize.js';
+
+const CHECKER_TIMEOUT_MS = 10_000;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const GYM_DATA_ROOT = path.join(__dirname, 'gymData');
@@ -54,6 +56,30 @@ function testFileName(pattern, n) {
 }
 
 /**
+ * Invoke a real testlib checker jar (the same checker the original contest
+ * used) rather than a plain string comparison - needed for any problem
+ * where multiple outputs can be valid (special judge), which plain exact
+ * match can't grade correctly. Contract confirmed empirically against the
+ * Journey problem's own Check.jar before relying on it:
+ *   java -jar <checker> <input-file> <participant-output-file> <answer-file>
+ * exit 0 = accepted, non-zero = rejected; stdout carries a human-readable
+ * verdict message either way.
+ */
+async function runTestlibChecker(checkerJarPath, inputPath, answerPath, participantOutput, workDir) {
+  const outputPath = path.join(workDir, 'participant_output.txt');
+  await writeFile(outputPath, participantOutput, 'utf-8');
+  const result = await runWithTimeout(
+    javaBin(),
+    ['-jar', checkerJarPath, inputPath, outputPath, answerPath],
+    { cwd: workDir, timeoutMs: CHECKER_TIMEOUT_MS },
+  );
+  return {
+    passed: !result.timedOut && result.code === 0,
+    message: (result.stdout || result.stderr || '').trim(),
+  };
+}
+
+/**
  * Compile once, then run the compiled jar against each test in order,
  * stopping at the first mismatch/runtime error/time limit - mirroring a
  * real judge's "Wrong answer on test N" behavior.
@@ -77,11 +103,17 @@ export async function runGymProblem(code, gymId) {
     const problemDir = path.join(GYM_DATA_ROOT, gymId, manifest.testDir);
     const timeoutMs = Math.max(1000, Math.round(manifest.timeLimitSeconds * 1000)) + 2000;
 
+    const checkerJarPath = manifest.checkerJar
+      ? path.join(GYM_DATA_ROOT, gymId, manifest.checkerJar)
+      : null;
+
     for (let i = 1; i <= manifest.testCount; i++) {
       const name = testFileName(manifest.testNamePattern, i);
+      const inputPath = path.join(problemDir, name);
+      const answerPath = path.join(problemDir, `${name}.a`);
       const [input, expected] = await Promise.all([
-        readFile(path.join(problemDir, name), 'utf-8'),
-        readFile(path.join(problemDir, `${name}.a`), 'utf-8'),
+        readFile(inputPath, 'utf-8'),
+        readFile(answerPath, 'utf-8'),
       ]);
 
       const startedAt = Date.now();
@@ -128,7 +160,11 @@ export async function runGymProblem(code, gymId) {
         };
       }
 
-      if (!outputsMatch(run.stdout ?? '', expected)) {
+      const verdict = checkerJarPath
+        ? await runTestlibChecker(checkerJarPath, inputPath, answerPath, run.stdout ?? '', workDir)
+        : { passed: outputsMatch(run.stdout ?? '', expected), message: null };
+
+      if (!verdict.passed) {
         return {
           gymId,
           total: manifest.testCount,
@@ -141,6 +177,7 @@ export async function runGymProblem(code, gymId) {
             stdout: run.stdout,
             expected,
             stderr: run.stderr || null,
+            checkerMessage: verdict.message || null,
             time: elapsedSeconds,
           },
         };
