@@ -89,6 +89,22 @@ function extractArchive(archivePath, destDir) {
   }
 }
 
+/**
+ * Find the directory that directly contains challenge.xml, searching the
+ * extraction root itself and then one level of subdirectories (observed
+ * so far: NEERC 2014's .7z wraps everything in a top-level "tests/" dir
+ * that other years' archives don't have).
+ */
+function findChallengeXmlDir(root) {
+  if (existsSync(path.join(root, 'challenge.xml'))) return root;
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (entry.isDirectory() && existsSync(path.join(root, entry.name, 'challenge.xml'))) {
+      return path.join(root, entry.name);
+    }
+  }
+  return null;
+}
+
 function xmlAttr(tag, name) {
   const m = tag.match(new RegExp(`${name}\\s*=\\s*"([^"]*)"`));
   return m ? m[1] : null;
@@ -258,18 +274,24 @@ async function main() {
   try {
     extractArchive(archivePath, extractedRoot);
 
-    const challengeXmlPath = path.join(extractedRoot, 'challenge.xml');
-    if (!existsSync(challengeXmlPath)) {
-      throw new Error('challenge.xml not found at archive root - cannot discover problem list.');
+    // Archive internal layout varies by year - some years put challenge.xml
+    // (and every problem folder) directly at the archive root, others wrap
+    // everything in one extra top-level directory (seen for real: NEERC
+    // 2014's .7z nests it all under "tests/"). Search for challenge.xml
+    // rather than assuming a fixed location, and treat whichever directory
+    // actually contains it as the effective root for problem lookups.
+    const problemsRoot = findChallengeXmlDir(extractedRoot);
+    if (!problemsRoot) {
+      throw new Error('challenge.xml not found anywhere in the extracted archive - cannot discover problem list.');
     }
-    const refs = parseChallengeXml(readFileSync(challengeXmlPath, 'utf-8'));
+    const refs = parseChallengeXml(readFileSync(path.join(problemsRoot, 'challenge.xml'), 'utf-8'));
     console.log(`[discover] Found ${refs.length} problems in challenge.xml`);
 
     const ingested = [];
     for (const ref of refs) {
       if (only && !only.includes(ref.alias.toUpperCase())) continue;
       const result = ingestProblem({
-        extractedRoot,
+        extractedRoot: problemsRoot,
         problemId: ref.problemId,
         alias: ref.alias,
         name: ref.name,

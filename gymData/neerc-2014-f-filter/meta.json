@@ -1,0 +1,14 @@
+{
+  "id": "neerc-2014-f-filter",
+  "title": "Filter",
+  "letter": "F",
+  "contestName": "NEERC 2014 (Northeastern European Regional Contest)",
+  "gymUrl": "https://codeforces.com/gym/100553/problem/F",
+  "sourceUrl": "https://neerc.ifmo.ru/archive/2014/neerc-2014-tests.7z",
+  "timeLimitSeconds": 3,
+  "memoryLimitBytes": 268435456,
+  "testCount": 29,
+  "testDir": "tests",
+  "testNamePattern": "##",
+  "checkerJar": "checker/checker.jar"
+}
