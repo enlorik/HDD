@@ -1,0 +1,14 @@
+{
+  "id": "neerc-2014-d-damage",
+  "title": "Damage Assessment",
+  "letter": "D",
+  "contestName": "NEERC 2014 (Northeastern European Regional Contest)",
+  "gymUrl": "https://codeforces.com/gym/100553/problem/D",
+  "sourceUrl": "https://neerc.ifmo.ru/archive/2014/neerc-2014-tests.7z",
+  "timeLimitSeconds": 3,
+  "memoryLimitBytes": 268435456,
+  "testCount": 101,
+  "testDir": "tests",
+  "testNamePattern": "###",
+  "checkerJar": "checker/checker.jar"
+}
