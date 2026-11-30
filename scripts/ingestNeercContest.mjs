@@ -131,14 +131,34 @@ function parseProblemXml(xml) {
   const testDir = path.dirname(inputHref); // "tests"
   const testNamePattern = path.basename(inputHref); // "###" or "##"
 
+  // A <verifier> declares a checker is needed, but the binary itself can be
+  // compiled for different platforms - executable-id tells you which. Only
+  // "java.*" ids are a jar runnable via `java -jar`; others seen in the wild
+  // (e.g. "x86.exe.win32") are native Windows binaries this Linux server
+  // can't run. Caught for real: Connections and The Final Level both
+  // declare a verifier but ship only Check.exe (confirmed via `file` -
+  // actual PE32+ Windows executables, not JARs, despite being named
+  // "Check.jar" if blindly copied) with no Java-runnable variant in the
+  // archive at all - trusting `file` alone silently produced a checker
+  // that rejects every submission, including correct ones.
   let checkerFile = null;
+  let checkerExecutableId = null;
   const verifierMatch = xml.match(/<verifier\b[^>]*type\s*=\s*"%testlib"[^>]*>([\s\S]*?)<\/verifier>/);
   if (verifierMatch) {
     const binaryMatch = verifierMatch[1].match(/<binary\b([\s\S]*?)\/>/);
-    if (binaryMatch) checkerFile = xmlAttr(binaryMatch[1], 'file');
+    if (binaryMatch) {
+      checkerExecutableId = xmlAttr(binaryMatch[1], 'executable-id');
+      checkerFile = xmlAttr(binaryMatch[1], 'file');
+    }
   }
+  const hasUnsupportedChecker = Boolean(checkerFile) && !/^java/.test(checkerExecutableId || '');
 
-  return { isInteractive, testCount, testDir, testNamePattern, timeLimitSeconds, memoryLimitBytes, checkerFile };
+  return {
+    isInteractive, testCount, testDir, testNamePattern, timeLimitSeconds, memoryLimitBytes,
+    checkerFile: hasUnsupportedChecker ? null : checkerFile,
+    hasUnsupportedChecker,
+    checkerExecutableId,
+  };
 }
 
 function ingestProblem({ extractedRoot, problemId, alias, name, gymContestId, contestName, idPrefix, archiveUrl, force }) {
@@ -159,6 +179,16 @@ function ingestProblem({ extractedRoot, problemId, alias, name, gymContestId, co
 
   if (parsed.isInteractive) {
     console.warn(`[skip] ${alias} (${problemId}): interactive problem, not supported.`);
+    return null;
+  }
+
+  if (parsed.hasUnsupportedChecker) {
+    // Falling back to exact-match grading here would be actively wrong,
+    // not just incomplete: the problem HAS a special judge because exact
+    // match is insufficient for it (multiple valid answers), so silently
+    // using exact match would reject valid alternate correct submissions
+    // while looking like it works for the one official sample answer.
+    console.warn(`[skip] ${alias} (${problemId}): checker is a native binary (executable-id="${parsed.checkerExecutableId}"), not yet supported on this server.`);
     return null;
   }
 
