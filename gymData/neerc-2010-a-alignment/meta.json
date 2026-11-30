@@ -1,0 +1,14 @@
+{
+  "id": "neerc-2010-a-alignment",
+  "title": "Alignment of Code",
+  "letter": "A",
+  "contestName": "NEERC 2010 (Northeastern European Regional Contest)",
+  "gymUrl": "https://codeforces.com/gym/101309/problem/A",
+  "sourceUrl": "https://neerc.ifmo.ru/archive/2010/neerc-2010-tests.rar",
+  "timeLimitSeconds": 3,
+  "memoryLimitBytes": 268435456,
+  "testCount": 15,
+  "testDir": "tests",
+  "testNamePattern": "##",
+  "checkerJar": "checker/checker.jar"
+}

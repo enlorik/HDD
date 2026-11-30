@@ -105,6 +105,74 @@ function findChallengeXmlDir(root) {
   return null;
 }
 
+/**
+ * Find the directory whose immediate subdirectories are themselves problem
+ * folders (each containing a problem.xml) - the fallback used when there's
+ * no challenge.xml at all (confirmed real: NEERC 2012's .7z has no
+ * challenge.xml anywhere, nesting every problem folder one level under a
+ * single "neerc-2012-tests/" wrapper instead).
+ */
+function findProblemsRootByXml(root, depth = 0) {
+  const entries = readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory());
+  const problemDirCount = entries.filter(e => existsSync(path.join(root, e.name, 'problem.xml'))).length;
+  if (problemDirCount > 0) return root;
+  if (depth >= 2) return null;
+  for (const entry of entries) {
+    const found = findProblemsRootByXml(path.join(root, entry.name), depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Every problem.xml observed so far carries a human-readable comment
+ * header naming the letter and title (e.g. "<!-- Problem K. Kingdom
+ * Reunion -->"), independent of challenge.xml. Used as the discovery
+ * fallback when challenge.xml is entirely missing - confirmed present in
+ * every year's problem.xml checked, including years that do have
+ * challenge.xml, so it's a reliable cross-year signal, not a one-off.
+ */
+function discoverProblemsFromHeaders(problemsRoot) {
+  const refs = [];
+  for (const entry of readdirSync(problemsRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const xmlPath = path.join(problemsRoot, entry.name, 'problem.xml');
+    if (!existsSync(xmlPath)) continue;
+    const xml = readFileSync(xmlPath, 'utf-8');
+    const m = xml.match(/<!--\s*Problem\s+([A-Z]\d?)\.\s*([^\n-]+?)\s*-->/);
+    if (!m) continue;
+    refs.push({ alias: m[1], problemId: entry.name, name: m[2].trim() });
+  }
+  refs.sort((a, b) => a.alias.localeCompare(b.alias));
+  return refs;
+}
+
+/**
+ * Last-resort fallback for archives with neither challenge.xml nor a
+ * parseable problem.xml comment header (confirmed real: NEERC 2013's .rar
+ * has neither). Every year checked so far names each problem folder
+ * starting with its own contest letter by convention (archery->A,
+ * addictive->A, alter->A, ascii->A, ...), and alphabetically sorting the
+ * folder names reproduces the correct A, B, C... order every time - so
+ * assign letters by alphabetical position rather than trying to extract
+ * a title from anywhere, since none exists in this case. The title shown
+ * is cosmetic display text only (never used for grading), so a folder-
+ * name-derived placeholder is an acceptable, clearly-labeled gap here -
+ * what matters for correctness (which folder's tests get served) is
+ * unaffected either way.
+ */
+function discoverProblemsByFolderOrder(problemsRoot) {
+  const folders = readdirSync(problemsRoot, { withFileTypes: true })
+    .filter(e => e.isDirectory() && existsSync(path.join(problemsRoot, e.name, 'problem.xml')))
+    .map(e => e.name)
+    .sort();
+  return folders.map((folderName, i) => ({
+    alias: String.fromCharCode(65 + i),
+    problemId: folderName,
+    name: folderName.charAt(0).toUpperCase() + folderName.slice(1),
+  }));
+}
+
 function xmlAttr(tag, name) {
   const m = tag.match(new RegExp(`${name}\\s*=\\s*"([^"]*)"`));
   return m ? m[1] : null;
@@ -126,8 +194,10 @@ function parseChallengeXml(xml) {
 }
 
 function parseTimeLimitSeconds(str) {
-  // e.g. "3s" -> 3. Archives observed so far only use whole seconds.
-  const m = str.match(/^(\d+(?:\.\d+)?)s$/);
+  // e.g. "3s" -> 3. NEERC 2015's archive omits the "s" suffix entirely
+  // (plain "2") on at least one problem - confirmed real, not assumed -
+  // so accept the unit as optional rather than required.
+  const m = str.match(/^(\d+(?:\.\d+)?)s?$/);
   if (!m) throw new Error(`Unrecognized time-limit format: ${str}`);
   return parseFloat(m[1]);
 }
@@ -208,6 +278,27 @@ function ingestProblem({ extractedRoot, problemId, alias, name, gymContestId, co
     return null;
   }
 
+  // Resolve the declared checker (if any) BEFORE touching gymData/, so a
+  // problem that can't be graded correctly never gets partially ingested.
+  // A declared-but-unresolvable checker gets the same "skip, don't fall
+  // back to exact match" treatment as an unsupported native binary, for
+  // the same reason - confirmed real for NEERC 2013, which only ships
+  // Check.java (checker *source*, never compiled to a jar) for every
+  // single problem. Compiling testlib Java sources at ingestion time
+  // would recover this, but that's new capability this script doesn't
+  // have yet, not something to paper over with a silently-wrong fallback.
+  let checkerSrc = null;
+  if (parsed.checkerFile) {
+    const actualFile = readdirSync(problemDir).find(
+      f => f.toLowerCase() === parsed.checkerFile.toLowerCase()
+    );
+    checkerSrc = actualFile ? path.join(problemDir, actualFile) : null;
+    if (!checkerSrc) {
+      console.warn(`[skip] ${alias} (${problemId}): declared checker "${parsed.checkerFile}" was not found as a runnable jar in the archive.`);
+      return null;
+    }
+  }
+
   const gymId = `${idPrefix}-${alias.toLowerCase()}-${problemId}`;
   const targetDir = path.join(GYM_DATA_ROOT, gymId);
 
@@ -239,15 +330,10 @@ function ingestProblem({ extractedRoot, problemId, alias, name, gymContestId, co
     testNamePattern: parsed.testNamePattern,
   };
 
-  if (parsed.checkerFile) {
-    const checkerSrc = path.join(problemDir, parsed.checkerFile);
-    if (existsSync(checkerSrc)) {
-      mkdirSync(path.join(targetDir, 'checker'), { recursive: true });
-      copyFileSync(checkerSrc, path.join(targetDir, 'checker', 'checker.jar'));
-      meta.checkerJar = 'checker/checker.jar';
-    } else {
-      console.warn(`[warn] ${alias} (${problemId}): declared checker "${parsed.checkerFile}" not found, falling back to exact-match grading.`);
-    }
+  if (checkerSrc) {
+    mkdirSync(path.join(targetDir, 'checker'), { recursive: true });
+    copyFileSync(checkerSrc, path.join(targetDir, 'checker', 'checker.jar'));
+    meta.checkerJar = 'checker/checker.jar';
   }
 
   writeFileSync(path.join(targetDir, 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
@@ -280,12 +366,28 @@ async function main() {
     // 2014's .7z nests it all under "tests/"). Search for challenge.xml
     // rather than assuming a fixed location, and treat whichever directory
     // actually contains it as the effective root for problem lookups.
-    const problemsRoot = findChallengeXmlDir(extractedRoot);
-    if (!problemsRoot) {
-      throw new Error('challenge.xml not found anywhere in the extracted archive - cannot discover problem list.');
+    let problemsRoot = findChallengeXmlDir(extractedRoot);
+    let refs;
+    if (problemsRoot) {
+      refs = parseChallengeXml(readFileSync(path.join(problemsRoot, 'challenge.xml'), 'utf-8'));
+      console.log(`[discover] Found ${refs.length} problems in challenge.xml`);
+    } else {
+      // Confirmed real: NEERC 2012's .7z has no challenge.xml anywhere at
+      // all. Fall back to each problem.xml's own comment header.
+      console.warn('[discover] No challenge.xml found - falling back to problem.xml comment headers.');
+      problemsRoot = findProblemsRootByXml(extractedRoot);
+      if (!problemsRoot) {
+        throw new Error('Could not find any problem.xml in the extracted archive - cannot discover problem list.');
+      }
+      refs = discoverProblemsFromHeaders(problemsRoot);
+      if (refs.length === 0) {
+        // Confirmed real: NEERC 2013's .rar has problem.xml files with no
+        // comment header at all either.
+        console.warn('[discover] No parseable problem.xml headers found - falling back to alphabetical folder order.');
+        refs = discoverProblemsByFolderOrder(problemsRoot);
+      }
+      console.log(`[discover] Found ${refs.length} problems via problem.xml discovery`);
     }
-    const refs = parseChallengeXml(readFileSync(path.join(problemsRoot, 'challenge.xml'), 'utf-8'));
-    console.log(`[discover] Found ${refs.length} problems in challenge.xml`);
 
     const ingested = [];
     for (const ref of refs) {
