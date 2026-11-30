@@ -1,0 +1,14 @@
+{
+  "id": "neerc-2012-j-jumping",
+  "title": "Jumping Around",
+  "letter": "J",
+  "contestName": "NEERC 2012 (Northeastern European Regional Contest)",
+  "gymUrl": "https://codeforces.com/gym/100134/problem/J",
+  "sourceUrl": "https://neerc.ifmo.ru/archive/2012/neerc-2012-tests.7z",
+  "timeLimitSeconds": 2,
+  "memoryLimitBytes": 536870912,
+  "testCount": 48,
+  "testDir": "tests",
+  "testNamePattern": "##",
+  "checkerJar": "checker/checker.jar"
+}

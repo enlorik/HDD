@@ -1,0 +1,14 @@
+{
+  "id": "neerc-2012-e-exact",
+  "title": "Exact Measurement",
+  "letter": "E",
+  "contestName": "NEERC 2012 (Northeastern European Regional Contest)",
+  "gymUrl": "https://codeforces.com/gym/100134/problem/E",
+  "sourceUrl": "https://neerc.ifmo.ru/archive/2012/neerc-2012-tests.7z",
+  "timeLimitSeconds": 2,
+  "memoryLimitBytes": 536870912,
+  "testCount": 43,
+  "testDir": "tests",
+  "testNamePattern": "##",
+  "checkerJar": "checker/checker.jar"
+}
