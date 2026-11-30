@@ -30,7 +30,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
-COPY server.js judge0.js localKotlinRunner.js outputNormalize.js kotlinLibrary.js cfStatementParser.js ./
+COPY server.js judge0.js localKotlinRunner.js outputNormalize.js kotlinLibrary.js cfStatementParser.js gymRunner.js ./
+COPY gymData ./gymData
 
 # Run as a non-root user - this app has exactly one trusted operator, but
 # there's no reason the Kotlin compile/run step needs root, so don't give
