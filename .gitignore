@@ -16,6 +16,12 @@ dist-ssr
 # large binary files, re-downloadable, never meant to be committed.
 scripts/.archive-cache
 
+# Gym feature's real NEERC test data - published as a GitHub Release asset
+# and fetched by the Dockerfile at build time instead of being committed
+# directly (see docs/gym-test-data-storage-research.md). Still present on
+# disk locally after running ingestNeercContest.mjs; just not tracked.
+gymData
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

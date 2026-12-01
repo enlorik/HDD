@@ -1,1 +1,0 @@
-c(range(T,3,18),loop(range(U,T,2),t(range(V,U,T),c(V))))
