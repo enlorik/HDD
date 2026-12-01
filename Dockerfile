@@ -31,7 +31,25 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY server.js judge0.js localKotlinRunner.js outputNormalize.js kotlinLibrary.js cfStatementParser.js gymRunner.js ./
-COPY gymData ./gymData
+
+# gymData/ (the Gym feature's real NEERC test data) is NOT committed to git -
+# it's a few hundred MB of static binary data that was making the repo's
+# .git grow by ~200-400MB per contest-year batch, which only costs local
+# clones (confirmed: Railway's own build process never materializes a real
+# .git directory at all, so this never actually cost anything at deploy
+# time - see docs/gym-test-data-storage-research.md). Instead it's
+# published as a GitHub Release asset and fetched here at build time.
+#
+# IMPORTANT: bump GYM_DATA_URL (and re-run scripts/packageGymDataRelease.sh)
+# whenever gymData/ changes locally, e.g. after running
+# scripts/ingestNeercContest.mjs - otherwise new problems won't reach
+# production. Docker's build cache is keyed on this ARG's value, so
+# changing it (not just the data behind an unchanged URL) is what
+# correctly busts the cache for this layer.
+ARG GYM_DATA_URL=https://github.com/enlorik/HDD/releases/download/gym-data-v1/gymData-v1.tar.gz
+RUN curl -sL -o /tmp/gymData.tar.gz "${GYM_DATA_URL}" \
+    && tar -xzf /tmp/gymData.tar.gz -C /app \
+    && rm -f /tmp/gymData.tar.gz
 
 # Run as a non-root user - this app has exactly one trusted operator, but
 # there's no reason the Kotlin compile/run step needs root, so don't give

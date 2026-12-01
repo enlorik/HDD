@@ -1,1 +1,0 @@
-loop(range(N,3,315),t(c,loop(N)))
