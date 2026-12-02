@@ -1,7 +1,8 @@
 # HDD production image: Node (for the Express server + Vite build) plus
-# a JDK and the Kotlin compiler, so /api/run/kotlin-samples can compile and
-# run submitted Kotlin directly (see localKotlinRunner.js) instead of
-# depending on a third-party execution API.
+# the toolchains for every language the Gym/samples runner supports
+# (languageRunners.js) - JDK+kotlinc for Kotlin, the same JDK's javac for
+# Java, python3 for Python, g++ for C++ - compiling/running submissions
+# directly instead of depending on a third-party execution API.
 FROM node:22-slim AS build
 
 WORKDIR /app
@@ -13,10 +14,13 @@ RUN npm run build
 FROM node:22-slim
 
 # OpenJDK 17 (the newest LTS available in Debian bookworm's default repos -
-# 21 isn't packaged there) plus unzip/curl to fetch the official Kotlin
-# compiler distribution. Kotlin 2.0.21 fully supports JDK 17.
+# 21 isn't packaged there; fully supports Kotlin 2.0.21) covers both Kotlin
+# (via kotlinc below) and Java (javac/java are already part of the JDK).
+# python3 and g++ are Debian's standard CPython/GCC packages - no separate
+# download step needed, unlike Kotlin's compiler which isn't in apt at all.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends openjdk-17-jdk-headless curl unzip ca-certificates \
+    && apt-get install -y --no-install-recommends \
+        openjdk-17-jdk-headless curl unzip ca-certificates python3 g++ \
     && rm -rf /var/lib/apt/lists/*
 
 ENV KOTLIN_VERSION=2.0.21

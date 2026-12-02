@@ -14,7 +14,7 @@ import { fileURLToPath } from 'url';
 import { parseCFProblemStatement } from './cfStatementParser.js';
 import { listGymProblems, runGymProblem } from './gymRunner.js';
 import { parseLimits } from './judge0.js';
-import { runKotlinSamplesLocal } from './localKotlinRunner.js';
+import { isSupportedLanguage, runSamplesLocal, SUPPORTED_LANGUAGES } from './languageRunners.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -74,18 +74,21 @@ app.use(express.static(DIST_DIR));
 app.use(express.json({ limit: '256kb' }));
 
 // ---------------------------------------------------------------------------
-// Run Kotlin samples: POST /api/run/kotlin-samples
-// Accepts { code, samples, timeLimit, memoryLimit }, submits to Judge0,
-// polls for results, normalizes output, and returns per-sample verdicts.
+// Run samples in any supported language: POST /api/run/samples
+// Accepts { code, language, samples, timeLimit, memoryLimit }, compiles and
+// runs locally (see languageRunners.js), and returns per-sample verdicts.
 // ---------------------------------------------------------------------------
-app.post('/api/run/kotlin-samples', runRateLimit, async (req, res) => {
-  const { code, samples, timeLimit, memoryLimit } = req.body ?? {};
+app.post('/api/run/samples', runRateLimit, async (req, res) => {
+  const { code, language, samples, timeLimit, memoryLimit } = req.body ?? {};
 
   if (typeof code !== 'string') {
     return res.status(400).json({ error: 'code must be a string.' });
   }
   if (code.length > 100_000) {
     return res.status(400).json({ error: 'code exceeds maximum allowed size.' });
+  }
+  if (!isSupportedLanguage(language)) {
+    return res.status(400).json({ error: `language must be one of: ${SUPPORTED_LANGUAGES.join(', ')}` });
   }
   if (!Array.isArray(samples)) {
     return res.status(400).json({ error: 'samples must be an array.' });
@@ -108,10 +111,10 @@ app.post('/api/run/kotlin-samples', runRateLimit, async (req, res) => {
   const limits = parseLimits(timeLimit, memoryLimit);
 
   try {
-    const results = await runKotlinSamplesLocal(code, samples, limits);
+    const results = await runSamplesLocal(code, samples, limits, language);
     return res.json({ results });
   } catch (err) {
-    console.error('[run] Local Kotlin runner error:', err.message);
+    console.error('[run] Local runner error:', err.message);
     return res.status(502).json({ error: 'Failed to execute code. Please try again.' });
   }
 });
@@ -138,13 +141,16 @@ app.get('/api/gym/problems', rateLimit, async (_req, res) => {
 // ---------------------------------------------------------------------------
 app.post('/api/run/gym/:gymId', gymRunRateLimit, async (req, res) => {
   const { gymId } = req.params;
-  const { code } = req.body ?? {};
+  const { code, language } = req.body ?? {};
 
   if (typeof code !== 'string') {
     return res.status(400).json({ error: 'code must be a string.' });
   }
   if (code.length > 100_000) {
     return res.status(400).json({ error: 'code exceeds maximum allowed size.' });
+  }
+  if (!isSupportedLanguage(language)) {
+    return res.status(400).json({ error: `language must be one of: ${SUPPORTED_LANGUAGES.join(', ')}` });
   }
   if (!/^[a-z0-9-]+$/.test(gymId)) {
     return res.status(400).json({ error: 'Invalid gym problem id.' });
@@ -156,7 +162,7 @@ app.post('/api/run/gym/:gymId', gymRunRateLimit, async (req, res) => {
 
   activeGymRuns += 1;
   try {
-    const result = await runGymProblem(code, gymId);
+    const result = await runGymProblem(code, gymId, language);
     return res.json(result);
   } catch (err) {
     if (err.code === 'ENOENT') {

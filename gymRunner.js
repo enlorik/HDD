@@ -16,7 +16,8 @@
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compileKotlin, javaBin, runWithTimeout } from './localKotlinRunner.js';
+import { compileForLanguage } from './languageRunners.js';
+import { javaBin, runWithTimeout } from './localKotlinRunner.js';
 import { outputsMatch } from './outputNormalize.js';
 
 const CHECKER_TIMEOUT_MS = 10_000;
@@ -84,9 +85,9 @@ async function runTestlibChecker(checkerJarPath, inputPath, answerPath, particip
  * stopping at the first mismatch/runtime error/time limit - mirroring a
  * real judge's "Wrong answer on test N" behavior.
  */
-export async function runGymProblem(code, gymId) {
+export async function runGymProblem(code, gymId, language = 'kotlin') {
   const manifest = await loadGymManifest(gymId);
-  const { workDir, jarPath, compileError, compileTimedOut } = await compileKotlin(code);
+  const { workDir, runCommand, runArgs, compileError, compileTimedOut } = await compileForLanguage(language, code);
 
   try {
     if (compileError) {
@@ -118,8 +119,8 @@ export async function runGymProblem(code, gymId) {
 
       const startedAt = Date.now();
       const run = await runWithTimeout(
-        javaBin(),
-        ['-jar', jarPath],
+        runCommand,
+        runArgs,
         { cwd: workDir, input, timeoutMs },
       );
       const elapsedSeconds = (Date.now() - startedAt) / 1000;

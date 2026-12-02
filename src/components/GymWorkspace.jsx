@@ -1,24 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import CodeMirror from '@uiw/react-codemirror';
-import { ikEditorExtensions } from './kotlinCodeMirrorTheme';
+import {
+  DEFAULT_STARTERS, LANGUAGE_LABELS, SUPPORTED_LANGUAGES, getLanguageExtensions,
+} from './languageExtensions';
 import './ProblemWorkspace.css';
 import './GymWorkspace.css';
 
-const DEFAULT_KOTLIN_STARTER = `fun main() {
-    // solve here
-}`;
-
-function draftStorageKey(gymId) {
-  return `hdd-gym-draft-${gymId}`;
+function languageStorageKey(gymId) {
+  return `hdd-gym-lang-${gymId}`;
 }
 
-function loadDraft(storageKey) {
+function loadLanguage(gymId) {
+  try {
+    const saved = localStorage.getItem(languageStorageKey(gymId));
+    return SUPPORTED_LANGUAGES.includes(saved) ? saved : 'kotlin';
+  } catch {
+    return 'kotlin';
+  }
+}
+
+// Draft storage is keyed by language too, so switching languages on the
+// same problem keeps each language's own in-progress draft instead of
+// overwriting it.
+function draftStorageKey(gymId, language) {
+  return `hdd-gym-draft-${gymId}-${language}`;
+}
+
+function loadDraft(storageKey, language) {
   try {
     const saved = localStorage.getItem(storageKey);
-    return saved === null ? DEFAULT_KOTLIN_STARTER : saved;
+    return saved === null ? DEFAULT_STARTERS[language] : saved;
   } catch {
-    return DEFAULT_KOTLIN_STARTER;
+    return DEFAULT_STARTERS[language];
   }
 }
 
@@ -96,8 +110,9 @@ function GymResult({ runStatus, runResult, runError }) {
 function GymWorkspace() {
   const { gymId } = useParams();
 
-  const storageKey = useMemo(() => draftStorageKey(gymId), [gymId]);
-  const [code, setCode] = useState(() => loadDraft(storageKey));
+  const [language, setLanguage] = useState(() => loadLanguage(gymId));
+  const storageKey = useMemo(() => draftStorageKey(gymId, language), [gymId, language]);
+  const [code, setCode] = useState(() => loadDraft(storageKey, language));
   const [hasEdited, setHasEdited] = useState(false);
   const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
   const [leftWidth, setLeftWidth] = useState(320);
@@ -113,13 +128,21 @@ function GymWorkspace() {
   const [runError, setRunError] = useState('');
 
   useEffect(() => {
-    setCode(loadDraft(storageKey));
+    setCode(loadDraft(storageKey, language));
     setHasEdited(false);
     setRunStatus('idle');
     setRunResult(null);
     setRunError('');
     return () => { runAbortRef.current?.abort(); };
-  }, [storageKey]);
+  }, [storageKey, language]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(languageStorageKey(gymId), language);
+    } catch (error) {
+      console.error('Failed to save selected language:', error);
+    }
+  }, [gymId, language]);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,6 +201,8 @@ function GymWorkspace() {
     foldGutter: true,
   }), []);
 
+  const editorExtensions = useMemo(() => getLanguageExtensions(language), [language]);
+
   const canRun = problemStatus === 'ok' && runStatus !== 'running';
 
   const handleRun = async () => {
@@ -191,7 +216,7 @@ function GymWorkspace() {
       const res = await fetch(`/api/run/gym/${gymId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code, language }),
         signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
@@ -206,10 +231,14 @@ function GymWorkspace() {
   };
 
   const handleResetDraft = () => {
-    const shouldReset = window.confirm('Reset this local draft to the Kotlin starter code?');
+    const shouldReset = window.confirm(`Reset this local draft to the ${LANGUAGE_LABELS[language]} starter code?`);
     if (!shouldReset) return;
-    setCode(DEFAULT_KOTLIN_STARTER);
+    setCode(DEFAULT_STARTERS[language]);
     setHasEdited(true);
+  };
+
+  const handleLanguageChange = (e) => {
+    setLanguage(e.target.value);
   };
 
   const handleDividerMouseDown = useCallback((e) => {
@@ -306,10 +335,16 @@ function GymWorkspace() {
           <div className="problem-workspace-panel problem-workspace-panel--editor">
             <div className="problem-workspace-header">
               <div className="problem-workspace-editor-tabs">
-                <span className="problem-workspace-lang-tab">
-                  <span className="problem-workspace-lang-dot" />
-                  Kotlin
-                </span>
+                <select
+                  className="problem-workspace-lang-select"
+                  value={language}
+                  onChange={handleLanguageChange}
+                  aria-label="Language"
+                >
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>{LANGUAGE_LABELS[lang]}</option>
+                  ))}
+                </select>
               </div>
               <div className="problem-workspace-actions">
                 <button
@@ -324,7 +359,7 @@ function GymWorkspace() {
                   type="button"
                   className="problem-workspace-reset-btn"
                   onClick={handleResetDraft}
-                  title="Reset this draft to the Kotlin starter code"
+                  title={`Reset this draft to the ${LANGUAGE_LABELS[language]} starter code`}
                 >
                   ↺ Reset
                 </button>
@@ -336,11 +371,11 @@ function GymWorkspace() {
               onChange={handleEditorChange}
               onUpdate={handleEditorUpdate}
               theme="none"
-              extensions={ikEditorExtensions}
-              placeholder={DEFAULT_KOTLIN_STARTER}
+              extensions={editorExtensions}
+              placeholder={DEFAULT_STARTERS[language]}
               basicSetup={editorBasicSetup}
               className="problem-workspace-editor-cm"
-              aria-label="Kotlin code editor"
+              aria-label={`${LANGUAGE_LABELS[language]} code editor`}
             />
 
             <div className="problem-workspace-editor-statusbar">
