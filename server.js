@@ -14,7 +14,7 @@ import { fileURLToPath } from 'url';
 import { parseCFProblemStatement } from './cfStatementParser.js';
 import { listGymProblems, runGymProblem } from './gymRunner.js';
 import { parseLimits } from './judge0.js';
-import { isSupportedLanguage, runSamplesLocal, SUPPORTED_LANGUAGES } from './languageRunners.js';
+import { JudgeUnavailable, runRemoteSamples, SUPPORTED_REMOTE_LANGUAGES } from './judge0Remote.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -58,14 +58,30 @@ const rateLimit = makeRateLimiter(60_000, 60);
 // Code execution: much stricter — 10 runs/minute per IP
 const runRateLimit = makeRateLimiter(60_000, 10);
 
-// Gym full-test runs are much heavier (compile + up to ~150 sequential JVM
-// invocations, ~15-20s of real CPU time per request) and this box has no
-// per-request sandbox isolation — so both a tighter per-IP rate limit and a
-// small global concurrency cap, to keep one burst of requests from starving
-// the single Node process's child-process slots for everyone else.
-const gymRunRateLimit = makeRateLimiter(60_000, 3);
+// Bound public load on the remote judge as well as requests per IP.
+const gymRunRateLimit = makeRateLimiter(60_000, 2);
+const MAX_CONCURRENT_SAMPLE_RUNS = 3;
 const MAX_CONCURRENT_GYM_RUNS = 2;
+let activeSampleRuns = 0;
 let activeGymRuns = 0;
+
+function requestDeadline(res, timeoutMs) {
+  const close = new AbortController();
+  res.once('close', () => close.abort());
+  return AbortSignal.any([close.signal, AbortSignal.timeout(timeoutMs)]);
+}
+
+function judgeFailure(res, error) {
+  if (res.destroyed) return;
+  if (error.name === 'TimeoutError') {
+    return res.status(504).json({ error: 'The isolated judge did not finish in time. Please try again.' });
+  }
+  if (error instanceof JudgeUnavailable || error.name === 'AbortError') {
+    return res.status(503).json({ error: 'The isolated judge is unavailable. Please try again later.' });
+  }
+  console.error('[judge] Request failed:', error.name);
+  return res.status(502).json({ error: 'Failed to judge the submission. Please try again.' });
+}
 
 // ---------------------------------------------------------------------------
 // Serve static assets produced by `npm run build`
@@ -75,8 +91,8 @@ app.use(express.json({ limit: '256kb' }));
 
 // ---------------------------------------------------------------------------
 // Run samples in any supported language: POST /api/run/samples
-// Accepts { code, language, samples, timeLimit, memoryLimit }, compiles and
-// runs locally (see languageRunners.js), and returns per-sample verdicts.
+// Only forwards the submitted source and sample inputs to the isolated judge.
+// Expected results are never sent; matching stays in HDD.
 // ---------------------------------------------------------------------------
 app.post('/api/run/samples', runRateLimit, async (req, res) => {
   const { code, language, samples, timeLimit, memoryLimit } = req.body ?? {};
@@ -87,8 +103,8 @@ app.post('/api/run/samples', runRateLimit, async (req, res) => {
   if (code.length > 100_000) {
     return res.status(400).json({ error: 'code exceeds maximum allowed size.' });
   }
-  if (!isSupportedLanguage(language)) {
-    return res.status(400).json({ error: `language must be one of: ${SUPPORTED_LANGUAGES.join(', ')}` });
+  if (!SUPPORTED_REMOTE_LANGUAGES.includes(language)) {
+    return res.status(400).json({ error: `language must be one of: ${SUPPORTED_REMOTE_LANGUAGES.join(', ')}` });
   }
   if (!Array.isArray(samples)) {
     return res.status(400).json({ error: 'samples must be an array.' });
@@ -100,7 +116,7 @@ app.post('/api/run/samples', runRateLimit, async (req, res) => {
     return res.status(400).json({ error: 'samples must contain at most 20 entries.' });
   }
   for (const s of samples) {
-    if (typeof s.input !== 'string' || typeof s.output !== 'string') {
+    if (typeof s?.input !== 'string' || typeof s?.output !== 'string') {
       return res.status(400).json({ error: 'each sample must have string input and output fields.' });
     }
     if (s.input.length > 100_000) {
@@ -108,20 +124,24 @@ app.post('/api/run/samples', runRateLimit, async (req, res) => {
     }
   }
 
+  if (activeSampleRuns >= MAX_CONCURRENT_SAMPLE_RUNS) {
+    return res.status(429).json({ error: 'The judge is busy. Please try again in a moment.' });
+  }
   const limits = parseLimits(timeLimit, memoryLimit);
-
+  activeSampleRuns++;
   try {
-    const results = await runSamplesLocal(code, samples, limits, language);
+    const results = await runRemoteSamples(language, code, samples, limits, { signal: requestDeadline(res, 60_000) });
     return res.json({ results });
-  } catch (err) {
-    console.error('[run] Local runner error:', err.message);
-    return res.status(502).json({ error: 'Failed to execute code. Please try again.' });
+  } catch (error) {
+    return judgeFailure(res, error);
+  } finally {
+    activeSampleRuns--;
   }
 });
 
 // ---------------------------------------------------------------------------
 // Gym problem list: GET /api/gym/problems
-// Returns the manifests for every curated Gym problem with real, full test
+// Returns public metadata for each curated Gym problem with real, full test
 // data ingested under gymData/ - see docs/codeforces-full-test-access-research.md
 // for how each one was sourced.
 // ---------------------------------------------------------------------------
@@ -137,7 +157,7 @@ app.get('/api/gym/problems', rateLimit, async (_req, res) => {
 
 // ---------------------------------------------------------------------------
 // Run against a Gym problem's real full test set: POST /api/run/gym/:gymId
-// Accepts { code }. Stops at the first failing test, like a real judge.
+// Accepts { code, language }. Reports only the Gym verdict, not hidden I/O.
 // ---------------------------------------------------------------------------
 app.post('/api/run/gym/:gymId', gymRunRateLimit, async (req, res) => {
   const { gymId } = req.params;
@@ -149,8 +169,8 @@ app.post('/api/run/gym/:gymId', gymRunRateLimit, async (req, res) => {
   if (code.length > 100_000) {
     return res.status(400).json({ error: 'code exceeds maximum allowed size.' });
   }
-  if (!isSupportedLanguage(language)) {
-    return res.status(400).json({ error: `language must be one of: ${SUPPORTED_LANGUAGES.join(', ')}` });
+  if (!SUPPORTED_REMOTE_LANGUAGES.includes(language)) {
+    return res.status(400).json({ error: `language must be one of: ${SUPPORTED_REMOTE_LANGUAGES.join(', ')}` });
   }
   if (!/^[a-z0-9-]+$/.test(gymId)) {
     return res.status(400).json({ error: 'Invalid gym problem id.' });
@@ -162,14 +182,13 @@ app.post('/api/run/gym/:gymId', gymRunRateLimit, async (req, res) => {
 
   activeGymRuns += 1;
   try {
-    const result = await runGymProblem(code, gymId, language);
+    const result = await runGymProblem(code, gymId, language, { signal: requestDeadline(res, 240_000) });
     return res.json(result);
   } catch (err) {
     if (err.code === 'ENOENT') {
       return res.status(404).json({ error: 'Unknown gym problem.' });
     }
-    console.error('[gym] Gym runner error:', err.message);
-    return res.status(502).json({ error: 'Failed to execute code. Please try again.' });
+    return judgeFailure(res, err);
   } finally {
     activeGymRuns -= 1;
   }

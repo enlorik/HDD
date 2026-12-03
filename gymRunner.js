@@ -1,37 +1,25 @@
-/**
- * Runs a user's Kotlin solution against a Gym problem's real, full test
- * set (not just public samples) — test data pre-ingested on disk under
- * gymData/<gymId>/, sourced from the original contest organizer's own
- * published training archive (see docs/codeforces-full-test-access-research.md
- * for how each problem here was sourced and verified).
- *
- * Unlike runKotlinSamplesLocal (which always runs every sample and shows
- * every result), this stops at the first failing test - same behavior as
- * a real judge - both because that's the expected mental model for "real
- * testing" and because some Gym problems have 100+ tests; running all of
- * them for an obviously-wrong solution would waste the box's CPU budget
- * for no benefit to the user.
- */
-
-import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
+// Gym judges the original official test suite, not the sample set.
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compileForLanguage } from './languageRunners.js';
+import { createRemoteProgram, JudgeUnavailable } from './judge0Remote.js';
 import { javaBin, runWithTimeout } from './localKotlinRunner.js';
 import { outputsMatch } from './outputNormalize.js';
 
 const CHECKER_TIMEOUT_MS = 10_000;
+const CASE_BATCH_SIZE = 8;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const GYM_DATA_ROOT = path.join(__dirname, 'gymData');
 
 const GYM_ID_PATTERN = /^[a-z0-9-]+$/;
 
-export async function loadGymManifest(gymId) {
+export async function loadGymManifest(gymId, dataRoot = GYM_DATA_ROOT) {
   if (!GYM_ID_PATTERN.test(gymId)) {
     throw new Error('Invalid gym problem id.');
   }
-  const manifestPath = path.join(GYM_DATA_ROOT, gymId, 'meta.json');
+  const manifestPath = path.join(dataRoot, gymId, 'meta.json');
   const raw = await readFile(manifestPath, 'utf-8');
   return JSON.parse(raw);
 }
@@ -43,12 +31,18 @@ export async function listGymProblems() {
     if (!entry.isDirectory()) continue;
     try {
       const manifest = await loadGymManifest(entry.name);
-      problems.push(manifest);
+      problems.push(publicGymProblem(manifest));
     } catch {
       // Skip directories without a valid meta.json.
     }
   }
   return problems;
+}
+
+export function publicGymProblem(manifest) {
+  // Explicit allowlist: never send archive paths, raw inputs, or reference outputs.
+  const { id, title, letter, contestName, gymUrl, timeLimitSeconds, memoryLimitBytes, testCount } = manifest;
+  return { id, title, letter, contestName, gymUrl, timeLimitSeconds, memoryLimitBytes, testCount };
 }
 
 function testFileName(pattern, n) {
@@ -72,128 +66,74 @@ async function runTestlibChecker(checkerJarPath, inputPath, answerPath, particip
   const result = await runWithTimeout(
     javaBin(),
     ['-jar', checkerJarPath, inputPath, outputPath, answerPath],
-    { cwd: workDir, timeoutMs: CHECKER_TIMEOUT_MS },
+    { cwd: workDir, timeoutMs: CHECKER_TIMEOUT_MS, env: { PATH: process.env.PATH, LANG: 'C' } },
   );
+  if (result.timedOut || result.code === null) throw new JudgeUnavailable('Gym checker did not finish.');
+  return result.code === 0;
+}
+
+
+export function gymSummary(gymId, total, passedCount, failure) {
   return {
-    passed: !result.timedOut && result.code === 0,
-    message: (result.stdout || result.stderr || '').trim(),
+    gymId, total, passedCount,
+    status: failure === 'compilation_error' ? failure : 'done',
+    failedTest: failure && failure !== 'compilation_error'
+      ? { index: passedCount + 1, status: failure }
+      : null,
   };
 }
 
-/**
- * Compile once, then run the compiled jar against each test in order,
- * stopping at the first mismatch/runtime error/time limit - mirroring a
- * real judge's "Wrong answer on test N" behavior.
- */
-export async function runGymProblem(code, gymId, language = 'kotlin') {
-  const manifest = await loadGymManifest(gymId);
-  const { workDir, runCommand, runArgs, compileError, compileTimedOut } = await compileForLanguage(language, code);
+export async function runGymProblem(code, gymId, language, options = {}) {
+  const {
+    dataRoot = GYM_DATA_ROOT, runProgram = createRemoteProgram,
+    runChecker = runTestlibChecker, signal = AbortSignal.timeout(240_000),
+    ...remoteOptions
+  } = options;
+  const manifest = await loadGymManifest(gymId, dataRoot);
+  if (!Number.isSafeInteger(manifest.testCount) || manifest.testCount < 1) {
+    throw new JudgeUnavailable('Gym test suite is unavailable.');
+  }
+  const problemDir = path.join(dataRoot, gymId, manifest.testDir);
+  const checkerPath = manifest.checkerJar ? path.join(dataRoot, gymId, manifest.checkerJar) : null;
+  const archiveDigest = await readFile(path.join(dataRoot, '.archive-sha256'), 'utf8')
+    .then(value => value.trim(), () => null);
+  const run = await runProgram(language, code, { ...remoteOptions, signal, gymManifest: manifest, archiveDigest });
+  const workDir = checkerPath ? await mkdtemp(path.join(tmpdir(), 'hdd-checker-')) : null;
+  const limits = {
+    cpu_time_limit: manifest.timeLimitSeconds,
+    memory_limit: Math.round(manifest.memoryLimitBytes / 1024),
+  };
 
   try {
-    if (compileError) {
-      return {
-        gymId,
-        total: manifest.testCount,
-        passedCount: 0,
-        status: compileTimedOut ? 'internal_error' : 'compilation_error',
-        compileOutput: compileError,
-        failedTest: null,
-      };
-    }
-
-    const problemDir = path.join(GYM_DATA_ROOT, gymId, manifest.testDir);
-    const timeoutMs = Math.max(1000, Math.round(manifest.timeLimitSeconds * 1000)) + 2000;
-
-    const checkerJarPath = manifest.checkerJar
-      ? path.join(GYM_DATA_ROOT, gymId, manifest.checkerJar)
-      : null;
-
-    for (let i = 1; i <= manifest.testCount; i++) {
-      const name = testFileName(manifest.testNamePattern, i);
-      const inputPath = path.join(problemDir, name);
-      const answerPath = path.join(problemDir, `${name}.a`);
-      const [input, expected] = await Promise.all([
-        readFile(inputPath, 'utf-8'),
-        readFile(answerPath, 'utf-8'),
-      ]);
-
-      const startedAt = Date.now();
-      const run = await runWithTimeout(
-        runCommand,
-        runArgs,
-        { cwd: workDir, input, timeoutMs },
-      );
-      const elapsedSeconds = (Date.now() - startedAt) / 1000;
-
-      if (run.timedOut) {
-        return {
-          gymId,
-          total: manifest.testCount,
-          passedCount: i - 1,
-          status: 'done',
-          compileOutput: null,
-          failedTest: {
-            index: i,
-            status: 'time_limit',
-            stdout: run.stdout || null,
-            expected,
-            stderr: run.stderr || null,
-            time: elapsedSeconds,
-          },
-        };
+    let count = 0;
+    while (count < manifest.testCount) {
+      signal.throwIfAborted();
+      // Judge the first case alone to catch compilation errors before spending on the rest.
+      const last = Math.min(manifest.testCount, count + (count === 0 ? 1 : CASE_BATCH_SIZE));
+      const paths = [];
+      for (let i = count + 1; i <= last; i++) {
+        paths.push(path.join(problemDir, testFileName(manifest.testNamePattern, i)));
       }
-
-      if (run.code !== 0) {
-        return {
-          gymId,
-          total: manifest.testCount,
-          passedCount: i - 1,
-          status: 'done',
-          compileOutput: null,
-          failedTest: {
-            index: i,
-            status: 'runtime_error',
-            stdout: run.stdout || null,
-            expected,
-            stderr: run.stderr || null,
-            time: elapsedSeconds,
-          },
-        };
-      }
-
-      const verdict = checkerJarPath
-        ? await runTestlibChecker(checkerJarPath, inputPath, answerPath, run.stdout ?? '', workDir)
-        : { passed: outputsMatch(run.stdout ?? '', expected), message: null };
-
-      if (!verdict.passed) {
-        return {
-          gymId,
-          total: manifest.testCount,
-          passedCount: i - 1,
-          status: 'done',
-          compileOutput: null,
-          failedTest: {
-            index: i,
-            status: 'mismatch',
-            stdout: run.stdout,
-            expected,
-            stderr: run.stderr || null,
-            checkerMessage: verdict.message || null,
-            time: elapsedSeconds,
-          },
-        };
+      const inputs = await Promise.all(paths.map(file => readFile(file, 'utf8')));
+      const outcomes = await run(inputs, limits);
+      for (let i = 0; i < paths.length; i++) {
+        signal.throwIfAborted();
+        const result = outcomes[i];
+        const id = result?.status?.id;
+        if (id === 6) return gymSummary(gymId, manifest.testCount, count, 'compilation_error');
+        if (id === 5) return gymSummary(gymId, manifest.testCount, count, 'time_limit');
+        if (id >= 7 && id <= 12) return gymSummary(gymId, manifest.testCount, count, 'runtime_error');
+        if (id !== 3 && id !== 4) throw new JudgeUnavailable('Isolated judge could not judge the Gym test.');
+        const answerPath = paths[i] + '.a';
+        const passed = checkerPath
+          ? await runChecker(checkerPath, paths[i], answerPath, result.stdout ?? '', workDir)
+          : outputsMatch(result.stdout ?? '', await readFile(answerPath, 'utf8'));
+        if (!passed) return gymSummary(gymId, manifest.testCount, count, 'mismatch');
+        count++;
       }
     }
-
-    return {
-      gymId,
-      total: manifest.testCount,
-      passedCount: manifest.testCount,
-      status: 'done',
-      compileOutput: null,
-      failedTest: null,
-    };
+    return gymSummary(gymId, manifest.testCount, count);
   } finally {
-    await rm(workDir, { recursive: true, force: true }).catch(() => {});
+    if (workDir) await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
 }

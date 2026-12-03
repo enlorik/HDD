@@ -529,6 +529,7 @@ function ProblemWorkspaceEditor({ contestId, index }) {
                   className={canRunSamples ? 'problem-workspace-run-btn' : 'problem-workspace-placeholder-btn'}
                   disabled={!canRunSamples}
                   onClick={handleRunSamples}
+                  title="Send this draft and the sample inputs to the isolated judge"
                 >
                   {runStatus === 'running' ? 'Running…' : '▶ Run Samples'}
                 </button>

@@ -64,7 +64,7 @@ function GymResult({ runStatus, runResult, runError }) {
         <div className="gym-result-status">
           {runResult.status === 'internal_error' ? 'Compilation timed out' : 'Compilation error'}
         </div>
-        <pre className="gym-result-pre">{runResult.compileOutput}</pre>
+        <p className="gym-run-placeholder">Try the sample runner for compiler diagnostics.</p>
       </div>
     );
   }
@@ -79,32 +79,7 @@ function GymResult({ runStatus, runResult, runError }) {
           : `${FAILURE_LABEL[runResult.failedTest.status] ?? runResult.failedTest.status} on test ${runResult.failedTest.index} — ${runResult.passedCount} / ${runResult.total} passed before this`}
       </div>
 
-      {!allPassed && (
-        <>
-          <div className="gym-result-cols">
-            <div className="gym-result-col">
-              <div className="gym-result-label">Expected</div>
-              <pre className="gym-result-pre">{runResult.failedTest.expected}</pre>
-            </div>
-            <div className="gym-result-col">
-              <div className="gym-result-label">Your output</div>
-              <pre className="gym-result-pre">{runResult.failedTest.stdout ?? '(no output)'}</pre>
-            </div>
-          </div>
-          {runResult.failedTest.checkerMessage && (
-            <>
-              <div className="gym-result-label">Checker message</div>
-              <pre className="gym-result-pre">{runResult.failedTest.checkerMessage}</pre>
-            </>
-          )}
-          {runResult.failedTest.stderr && (
-            <>
-              <div className="gym-result-label">Stderr</div>
-              <pre className="gym-result-pre gym-result-pre--err">{runResult.failedTest.stderr}</pre>
-            </>
-          )}
-        </>
-      )}
+      {!allPassed && <p className="gym-run-placeholder">Hidden test input and output are not shown.</p>}
     </div>
   );
 }
@@ -316,16 +291,8 @@ function GymWorkspaceEditor({ gymId }) {
               <div className="gym-statement-notice gym-statement-notice--muted">
                 <p>
                   Checked against the real full test set published by the
-                  contest organizer, not just public samples.
+                  contest organizer, not just public samples. Your submission is sent to an isolated judge.
                 </p>
-                <a
-                  href={problem.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="problem-workspace-link problem-workspace-link--secondary"
-                >
-                  Test data source ↗
-                </a>
               </div>
             </>
           )}

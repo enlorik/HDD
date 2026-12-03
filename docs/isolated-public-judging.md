@@ -1,0 +1,20 @@
+# Rollout: isolated public judging
+
+Do not merge into the Railway-tracked main branch until **both** public samples and full Gym pass staging end to end. The website stays public at the same origin; visitors do not need a login. Both routes fail closed unless a vetted judge is available. The HDD container neither compiles nor runs user submissions. The JVM still runs trusted, prebuilt organizer checkers, with the service credential environment removed.
+
+## Data flow
+
+- Public samples: the chosen language, your submitted source and sample inputs go to the server's authenticated Judge0. Expected outputs stay in HDD. Kotlin library expansion happens before submission and drafts remain in browser storage.
+- Gym: the selected full NEERC manifest determines all tests. The judge receives source and one test input per isolated job; never answer files. HDD compares against answer files or feeds the output to the trusted checker. The public response contains status and counts, not hidden inputs, reference answers, contestant stdout/stderr, checker messages or compiled output. An accepted solution passes every case, not only samples.
+- Gym uses small batches after checking the first case; some cases after the first failing case can already have been scheduled. The verdict still reports the first failing case. Each Judge0 job recompiles; test duration, queue limits and cost must be validated on the largest enabled Gym problems, not just a small case.
+- Official [2017 tests](https://nerc.icpc.global/archive/2017.html) and the HDD [52-problem curated release](https://github.com/enlorik/HDD/releases/tag/gym-data-v1) are publicly downloadable separately. Hidden means HDD does not show/serve the case files; it cannot make a public organizer archive secret or eliminate ordinary verdict side channels.
+- Do not use shared-public Judge0 for private or newly imported fixtures. Public NEERC mode requires the exact published digest and official organizer source URLs. Otherwise use a separate operator-controlled HTTPS Judge0 origin in dedicated mode, with no credential, network, or filesystem path back to HDD. Public availability of an archive is not a blanket grant to relicense it; confirm organizer terms before changing redistribution or choosing a processor.
+
+## Required rollout gates
+
+1. Configure authenticated HTTPS Judge0 as documented in `.env.example`. Confirm the actual deployment's `/languages`, `/config_info` and available sandbox mode without printing headers or secrets. Verify compiler and runner network isolation, language versions/IDs, execution caps, retention policy, and a hard account-level spending/quota ceiling. In-memory request/concurrency caps are per HDD instance and are not a provider billing cap.
+2. Select `public-neerc-v1` for exactly the pinned public archive if provider terms and quota permit it, or `dedicated` with separate endpoint credentials. In dedicated mode, use a patched Judge0 on an independent VM or equivalent isolated infrastructure; the official Compose service needs privileged mode, not a second shared Railway app. Do not send private fixtures to a consumer API.
+3. Stage on a non-production URL. Submit authored, ordinary Python and C++ solutions to the exact recently added NEERC problems and a representative largest suite. Verify Accepted and total count, a failing verdict without fixture leakage, provider timeout/no fallback, payload ceilings, and no credentials in the browser or logs. Test Kotlin and Java samples on the same live provider to prevent regressions.
+4. Only then merge #74. If preflight fails, keep the current deployment unchanged while the judge is corrected. Rolling back must not restore public unsandboxed submission routes; disable execution at the ingress before reverting to a pre-isolation version.
+
+Primary references: [Judge0 API](https://ce.judge0.com/docs), [Judge0 releases](https://github.com/judge0/judge0/releases), [official Compose requirements](https://github.com/judge0/judge0/blob/master/docker-compose.yml), [Railway request limits](https://docs.railway.com/networking/public-networking/specs-and-limits).
