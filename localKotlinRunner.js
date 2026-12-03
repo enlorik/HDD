@@ -127,6 +127,75 @@ export async function compileKotlin(code) {
 }
 
 /**
+ * Run each sample's stdin through an already-compiled/interpretable
+ * program, sequentially - this is a single-user-per-submission app with
+ * at most a handful of samples per problem, so there's no need for the
+ * complexity of a worker pool. Shared between the Kotlin-only entry point
+ * below and languageRunners.js's multi-language one, so every language
+ * gets identical sample-execution semantics (same timeout math, same
+ * result shape) for free - this loop doesn't care what produced
+ * runCommand/runArgs.
+ */
+export async function runSamplesAgainstBinary(runCommand, runArgs, workDir, samples, cpu_time_limit) {
+  const results = [];
+  for (let i = 0; i < samples.length; i++) {
+    const sample = samples[i];
+    const runTimeoutMs = Math.max(1000, Math.round(cpu_time_limit * 1000)) + 2000; // headroom for JVM/interpreter startup
+    const startedAt = Date.now();
+    const run = await runWithTimeout(
+      runCommand,
+      runArgs,
+      { cwd: workDir, input: sample.input, timeoutMs: runTimeoutMs }
+    );
+    const elapsedSeconds = (Date.now() - startedAt) / 1000;
+
+    if (run.timedOut) {
+      results.push({
+        sample: i + 1,
+        status: 'time_limit',
+        matches: false,
+        stdout: run.stdout || null,
+        expected: sample.output,
+        stderr: run.stderr || null,
+        compileOutput: null,
+        time: elapsedSeconds,
+        memory: null,
+      });
+      continue;
+    }
+
+    if (run.code !== 0) {
+      results.push({
+        sample: i + 1,
+        status: 'runtime_error',
+        matches: false,
+        stdout: run.stdout || null,
+        expected: sample.output,
+        stderr: run.stderr || null,
+        compileOutput: null,
+        time: elapsedSeconds,
+        memory: null,
+      });
+      continue;
+    }
+
+    const matches = outputsMatch(run.stdout ?? '', sample.output);
+    results.push({
+      sample: i + 1,
+      status: matches ? 'matches' : 'mismatch',
+      matches,
+      stdout: run.stdout,
+      expected: sample.output,
+      stderr: run.stderr || null,
+      compileOutput: null,
+      time: elapsedSeconds,
+      memory: null,
+    });
+  }
+  return results;
+}
+
+/**
  * Compile + run user Kotlin code against each sample's stdin, comparing
  * actual vs. expected stdout per sample. Returns the same shape the
  * Judge0-backed runKotlinSamples() returns, so server.js and the frontend
@@ -150,66 +219,7 @@ export async function runKotlinSamplesLocal(code, samples, { cpu_time_limit }) {
       }));
     }
 
-    // Run each sample's stdin through the compiled jar, sequentially -
-    // this is a single-user app with at most a handful of samples per
-    // problem, so there's no need for the complexity of a worker pool.
-    const results = [];
-    for (let i = 0; i < samples.length; i++) {
-      const sample = samples[i];
-      const runTimeoutMs = Math.max(1000, Math.round(cpu_time_limit * 1000)) + 2000; // headroom for JVM startup
-      const startedAt = Date.now();
-      const run = await runWithTimeout(
-        javaBin(),
-        ['-jar', jarPath],
-        { cwd: workDir, input: sample.input, timeoutMs: runTimeoutMs }
-      );
-      const elapsedSeconds = (Date.now() - startedAt) / 1000;
-
-      if (run.timedOut) {
-        results.push({
-          sample: i + 1,
-          status: 'time_limit',
-          matches: false,
-          stdout: run.stdout || null,
-          expected: sample.output,
-          stderr: run.stderr || null,
-          compileOutput: null,
-          time: elapsedSeconds,
-          memory: null,
-        });
-        continue;
-      }
-
-      if (run.code !== 0) {
-        results.push({
-          sample: i + 1,
-          status: 'runtime_error',
-          matches: false,
-          stdout: run.stdout || null,
-          expected: sample.output,
-          stderr: run.stderr || null,
-          compileOutput: null,
-          time: elapsedSeconds,
-          memory: null,
-        });
-        continue;
-      }
-
-      const matches = outputsMatch(run.stdout ?? '', sample.output);
-      results.push({
-        sample: i + 1,
-        status: matches ? 'matches' : 'mismatch',
-        matches,
-        stdout: run.stdout,
-        expected: sample.output,
-        stderr: run.stderr || null,
-        compileOutput: null,
-        time: elapsedSeconds,
-        memory: null,
-      });
-    }
-
-    return results;
+    return await runSamplesAgainstBinary(javaBin(), ['-jar', jarPath], workDir, samples, cpu_time_limit);
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }

@@ -1,24 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import CodeMirror from '@uiw/react-codemirror';
-import { ikEditorExtensions } from './kotlinCodeMirrorTheme';
+import {
+  DEFAULT_STARTERS, LANGUAGE_LABELS, SUPPORTED_LANGUAGES, getLanguageExtensions,
+} from './languageExtensions';
 import './ProblemWorkspace.css';
 import './GymWorkspace.css';
 
-const DEFAULT_KOTLIN_STARTER = `fun main() {
-    // solve here
-}`;
-
-function draftStorageKey(gymId) {
-  return `hdd-gym-draft-${gymId}`;
+function languageStorageKey(gymId) {
+  return `hdd-gym-lang-${gymId}`;
 }
 
-function loadDraft(storageKey) {
+function loadLanguage(gymId) {
   try {
-    const saved = localStorage.getItem(storageKey);
-    return saved === null ? DEFAULT_KOTLIN_STARTER : saved;
+    const saved = localStorage.getItem(languageStorageKey(gymId));
+    return SUPPORTED_LANGUAGES.includes(saved) ? saved : 'kotlin';
   } catch {
-    return DEFAULT_KOTLIN_STARTER;
+    return 'kotlin';
+  }
+}
+
+// Draft storage is keyed by language too, so switching languages on the
+// same problem keeps each language's own in-progress draft instead of
+// overwriting it.
+function draftStorageKey(gymId, language) {
+  const legacyKey = `hdd-gym-draft-${gymId}`;
+  return language === 'kotlin' ? legacyKey : `${legacyKey}-${language}`;
+}
+
+function loadDraft(storageKey, language) {
+  try {
+    const saved = localStorage.getItem(storageKey)
+      ?? (language === 'kotlin' ? localStorage.getItem(`${storageKey}-kotlin`) : null);
+    return saved === null ? DEFAULT_STARTERS[language] : saved;
+  } catch {
+    return DEFAULT_STARTERS[language];
   }
 }
 
@@ -48,7 +64,7 @@ function GymResult({ runStatus, runResult, runError }) {
         <div className="gym-result-status">
           {runResult.status === 'internal_error' ? 'Compilation timed out' : 'Compilation error'}
         </div>
-        <pre className="gym-result-pre">{runResult.compileOutput}</pre>
+        <p className="gym-run-placeholder">Try the sample runner for compiler diagnostics.</p>
       </div>
     );
   }
@@ -63,41 +79,20 @@ function GymResult({ runStatus, runResult, runError }) {
           : `${FAILURE_LABEL[runResult.failedTest.status] ?? runResult.failedTest.status} on test ${runResult.failedTest.index} — ${runResult.passedCount} / ${runResult.total} passed before this`}
       </div>
 
-      {!allPassed && (
-        <>
-          <div className="gym-result-cols">
-            <div className="gym-result-col">
-              <div className="gym-result-label">Expected</div>
-              <pre className="gym-result-pre">{runResult.failedTest.expected}</pre>
-            </div>
-            <div className="gym-result-col">
-              <div className="gym-result-label">Your output</div>
-              <pre className="gym-result-pre">{runResult.failedTest.stdout ?? '(no output)'}</pre>
-            </div>
-          </div>
-          {runResult.failedTest.checkerMessage && (
-            <>
-              <div className="gym-result-label">Checker message</div>
-              <pre className="gym-result-pre">{runResult.failedTest.checkerMessage}</pre>
-            </>
-          )}
-          {runResult.failedTest.stderr && (
-            <>
-              <div className="gym-result-label">Stderr</div>
-              <pre className="gym-result-pre gym-result-pre--err">{runResult.failedTest.stderr}</pre>
-            </>
-          )}
-        </>
-      )}
+      {!allPassed && <p className="gym-run-placeholder">Hidden test input and output are not shown.</p>}
     </div>
   );
 }
 
 function GymWorkspace() {
   const { gymId } = useParams();
+  return <GymWorkspaceEditor key={gymId} gymId={gymId} />;
+}
 
-  const storageKey = useMemo(() => draftStorageKey(gymId), [gymId]);
-  const [code, setCode] = useState(() => loadDraft(storageKey));
+function GymWorkspaceEditor({ gymId }) {
+  const [language, setLanguage] = useState(() => loadLanguage(gymId));
+  const storageKey = useMemo(() => draftStorageKey(gymId, language), [gymId, language]);
+  const [code, setCode] = useState(() => loadDraft(storageKey, language));
   const [hasEdited, setHasEdited] = useState(false);
   const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
   const [leftWidth, setLeftWidth] = useState(320);
@@ -112,14 +107,15 @@ function GymWorkspace() {
   const [runResult, setRunResult] = useState(null);
   const [runError, setRunError] = useState('');
 
+  useEffect(() => () => { runAbortRef.current?.abort(); }, []);
+
   useEffect(() => {
-    setCode(loadDraft(storageKey));
-    setHasEdited(false);
-    setRunStatus('idle');
-    setRunResult(null);
-    setRunError('');
-    return () => { runAbortRef.current?.abort(); };
-  }, [storageKey]);
+    try {
+      localStorage.setItem(languageStorageKey(gymId), language);
+    } catch (error) {
+      console.error('Failed to save selected language:', error);
+    }
+  }, [gymId, language]);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,6 +174,8 @@ function GymWorkspace() {
     foldGutter: true,
   }), []);
 
+  const editorExtensions = useMemo(() => getLanguageExtensions(language), [language]);
+
   const canRun = problemStatus === 'ok' && runStatus !== 'running';
 
   const handleRun = async () => {
@@ -191,25 +189,38 @@ function GymWorkspace() {
       const res = await fetch(`/api/run/gym/${gymId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code, language }),
         signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setRunResult(data);
       setRunStatus('done');
     } catch (err) {
-      if (err.name === 'AbortError') return;
+      if (controller.signal.aborted || err.name === 'AbortError') return;
       setRunError(err.message || 'Failed to run against the test set.');
       setRunStatus('error');
     }
   };
 
   const handleResetDraft = () => {
-    const shouldReset = window.confirm('Reset this local draft to the Kotlin starter code?');
+    const shouldReset = window.confirm(`Reset this local draft to the ${LANGUAGE_LABELS[language]} starter code?`);
     if (!shouldReset) return;
-    setCode(DEFAULT_KOTLIN_STARTER);
+    setCode(DEFAULT_STARTERS[language]);
     setHasEdited(true);
+  };
+
+  const handleLanguageChange = (e) => {
+    const nextLanguage = e.target.value;
+    if (nextLanguage === language) return;
+    runAbortRef.current?.abort();
+    setRunStatus('idle');
+    setRunResult(null);
+    setRunError('');
+    setCode(loadDraft(draftStorageKey(gymId, nextLanguage), nextLanguage));
+    setHasEdited(false);
+    setLanguage(nextLanguage);
   };
 
   const handleDividerMouseDown = useCallback((e) => {
@@ -280,16 +291,8 @@ function GymWorkspace() {
               <div className="gym-statement-notice gym-statement-notice--muted">
                 <p>
                   Checked against the real full test set published by the
-                  contest organizer, not just public samples.
+                  contest organizer, not just public samples. Your submission is sent to an isolated judge.
                 </p>
-                <a
-                  href={problem.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="problem-workspace-link problem-workspace-link--secondary"
-                >
-                  Test data source ↗
-                </a>
               </div>
             </>
           )}
@@ -306,10 +309,16 @@ function GymWorkspace() {
           <div className="problem-workspace-panel problem-workspace-panel--editor">
             <div className="problem-workspace-header">
               <div className="problem-workspace-editor-tabs">
-                <span className="problem-workspace-lang-tab">
-                  <span className="problem-workspace-lang-dot" />
-                  Kotlin
-                </span>
+                <select
+                  className="problem-workspace-lang-select"
+                  value={language}
+                  onChange={handleLanguageChange}
+                  aria-label="Language"
+                >
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>{LANGUAGE_LABELS[lang]}</option>
+                  ))}
+                </select>
               </div>
               <div className="problem-workspace-actions">
                 <button
@@ -324,7 +333,7 @@ function GymWorkspace() {
                   type="button"
                   className="problem-workspace-reset-btn"
                   onClick={handleResetDraft}
-                  title="Reset this draft to the Kotlin starter code"
+                  title={`Reset this draft to the ${LANGUAGE_LABELS[language]} starter code`}
                 >
                   ↺ Reset
                 </button>
@@ -336,11 +345,11 @@ function GymWorkspace() {
               onChange={handleEditorChange}
               onUpdate={handleEditorUpdate}
               theme="none"
-              extensions={ikEditorExtensions}
-              placeholder={DEFAULT_KOTLIN_STARTER}
+              extensions={editorExtensions}
+              placeholder={DEFAULT_STARTERS[language]}
               basicSetup={editorBasicSetup}
               className="problem-workspace-editor-cm"
-              aria-label="Kotlin code editor"
+              aria-label={`${LANGUAGE_LABELS[language]} code editor`}
             />
 
             <div className="problem-workspace-editor-statusbar">

@@ -1,5 +1,9 @@
-export function getDraftStorageKey(contestId, index) {
-  return `hdd-codeforces-draft-${contestId}-${index}`;
+// Kotlin keeps the original key format (no language suffix) so existing
+// saved Kotlin drafts aren't silently orphaned by adding multi-language
+// support - every other language gets its own suffixed key instead.
+export function getDraftStorageKey(contestId, index, language = 'kotlin') {
+  const base = `hdd-codeforces-draft-${contestId}-${index}`;
+  return language === 'kotlin' ? base : `${base}-${language}`;
 }
 
 export function buildProblemWorkspaceUrl(problem) {

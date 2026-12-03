@@ -116,9 +116,10 @@ npm start   # node server.js
 
 The app is configured for [Railway](https://railway.app) via `railway.json`:
 
-- **Build**: `npm run build` (Nixpacks builder)
+- **Build**: `Dockerfile` (compiles only the HDD frontend; user code runs on the isolated judge)
 - **Start**: `node server.js`
 - **Restart policy**: on failure, up to 10 retries
+- **Execution rollout**: See [isolated public judging](docs/isolated-public-judging.md) before merging or deploying.
 
 ## Design notes
 

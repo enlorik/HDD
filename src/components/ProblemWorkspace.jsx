@@ -7,21 +7,45 @@ import {
   parseProblemWorkspaceQuery,
 } from '../utils/problemWorkspace';
 import { renderMathInHtml, textToHtml } from '../utils/renderMath';
-import { ikEditorExtensions } from './kotlinCodeMirrorTheme';
+import {
+  DEFAULT_STARTERS, LANGUAGE_LABELS, SUPPORTED_LANGUAGES, getLanguageExtensions,
+} from './languageExtensions';
 import './ProblemWorkspace.css';
 
-const DEFAULT_KOTLIN_STARTER = `import hdd.algos.*
+// Kotlin gets its own starter here (not the generic one from
+// languageExtensions.js) because it showcases the hdd.algos convenience
+// import that kotlinLibrary.js/expandKotlinLibrary() supports - a
+// Kotlin-only feature with no equivalent for the other languages, so it's
+// deliberately not part of the shared DEFAULT_STARTERS.
+const KOTLIN_STARTER_WITH_LIBRARY_IMPORT = `import hdd.algos.*
 
 fun main() {
     // solve here
 }`;
 
-function loadDraft(storageKey) {
+function starterFor(language) {
+  return language === 'kotlin' ? KOTLIN_STARTER_WITH_LIBRARY_IMPORT : DEFAULT_STARTERS[language];
+}
+
+function loadDraft(storageKey, language) {
   try {
     const saved = localStorage.getItem(storageKey);
-    return saved === null ? DEFAULT_KOTLIN_STARTER : saved;
+    return saved === null ? starterFor(language) : saved;
   } catch {
-    return DEFAULT_KOTLIN_STARTER;
+    return starterFor(language);
+  }
+}
+
+function languageStorageKey(contestId, index) {
+  return `hdd-codeforces-lang-${contestId}-${index}`;
+}
+
+function loadLanguage(contestId, index) {
+  try {
+    const saved = localStorage.getItem(languageStorageKey(contestId, index));
+    return SUPPORTED_LANGUAGES.includes(saved) ? saved : 'kotlin';
+  } catch {
+    return 'kotlin';
   }
 }
 
@@ -126,6 +150,16 @@ function SampleResults({ runStatus, runResults, runError, hasSamples }) {
 
 function ProblemWorkspace() {
   const { contestId = '', index = '' } = useParams();
+  return (
+    <ProblemWorkspaceEditor
+      key={`${contestId}:${index}`}
+      contestId={contestId}
+      index={index}
+    />
+  );
+}
+
+function ProblemWorkspaceEditor({ contestId, index }) {
   const location = useLocation();
 
   const problemDetails = useMemo(() => {
@@ -139,12 +173,14 @@ function ProblemWorkspace() {
     };
   }, [location.search, location.state]);
 
+  const [language, setLanguage] = useState(() => loadLanguage(contestId, index));
+
   const storageKey = useMemo(
-    () => getDraftStorageKey(contestId, index),
-    [contestId, index],
+    () => getDraftStorageKey(contestId, index, language),
+    [contestId, index, language],
   );
 
-  const [code, setCode] = useState(() => loadDraft(storageKey));
+  const [code, setCode] = useState(() => loadDraft(storageKey, language));
   const [hasEdited, setHasEdited] = useState(false);
   const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
   const [leftWidth, setLeftWidth] = useState(320);
@@ -161,12 +197,7 @@ function ProblemWorkspace() {
   const [runResults, setRunResults] = useState(null);
   const [runError, setRunError] = useState('');
 
-  useEffect(() => {
-    setRunStatus('idle');
-    setRunResults(null);
-    setRunError('');
-    return () => { runAbortRef.current?.abort(); };
-  }, [contestId, index]);
+  useEffect(() => () => { runAbortRef.current?.abort(); }, []);
 
   useEffect(() => {
     if (!contestId || !index) return;
@@ -195,21 +226,21 @@ function ProblemWorkspace() {
   }, [contestId, index]);
 
   useEffect(() => {
-    function syncDraft() {
-      setCode(loadDraft(storageKey));
-      setHasEdited(false);
-    }
-
-    syncDraft();
-  }, [storageKey]);
-
-  useEffect(() => {
     try {
       localStorage.setItem(storageKey, code);
     } catch (error) {
       console.error('Failed to save Codeforces draft:', error);
     }
   }, [code, storageKey]);
+
+  useEffect(() => {
+    if (!contestId || !index) return;
+    try {
+      localStorage.setItem(languageStorageKey(contestId, index), language);
+    } catch (error) {
+      console.error('Failed to save selected language:', error);
+    }
+  }, [contestId, index, language]);
 
   const handleEditorChange = useCallback((value) => {
     setCode(value);
@@ -243,6 +274,8 @@ function ProblemWorkspace() {
     foldGutter: true,
   }), []);
 
+  const editorExtensions = useMemo(() => getLanguageExtensions(language), [language]);
+
   const canRunSamples =
     stmtStatus === 'ok' &&
     statement?.samples?.length > 0 &&
@@ -256,11 +289,12 @@ function ProblemWorkspace() {
     setRunResults(null);
     setRunError('');
     try {
-      const res = await fetch('/api/run/kotlin-samples', {
+      const res = await fetch('/api/run/samples', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code,
+          language,
           samples: statement.samples,
           timeLimit: statement.timeLimit,
           memoryLimit: statement.memoryLimit,
@@ -268,13 +302,14 @@ function ProblemWorkspace() {
         signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
       setRunResults(data.results);
       setRunStatus('done');
     } catch (err) {
-      if (err.name === 'AbortError') return;
+      if (controller.signal.aborted || err.name === 'AbortError') return;
       setRunError(err.message || 'Failed to run samples.');
       setRunStatus('error');
     }
@@ -282,15 +317,27 @@ function ProblemWorkspace() {
 
   const handleResetDraft = () => {
     const shouldReset = window.confirm(
-      'Reset this local draft to the Kotlin starter code?',
+      `Reset this local draft to the ${LANGUAGE_LABELS[language]} starter code?`,
     );
 
     if (!shouldReset) {
       return;
     }
 
-    setCode(DEFAULT_KOTLIN_STARTER);
+    setCode(starterFor(language));
     setHasEdited(true);
+  };
+
+  const handleLanguageChange = (e) => {
+    const nextLanguage = e.target.value;
+    if (nextLanguage === language) return;
+    runAbortRef.current?.abort();
+    setRunStatus('idle');
+    setRunResults(null);
+    setRunError('');
+    setCode(loadDraft(getDraftStorageKey(contestId, index, nextLanguage), nextLanguage));
+    setHasEdited(false);
+    setLanguage(nextLanguage);
   };
 
   const handleDividerMouseDown = useCallback((e) => {
@@ -465,10 +512,16 @@ function ProblemWorkspace() {
           <div className="problem-workspace-panel problem-workspace-panel--editor">
             <div className="problem-workspace-header">
               <div className="problem-workspace-editor-tabs">
-                <span className="problem-workspace-lang-tab">
-                  <span className="problem-workspace-lang-dot" />
-                  Kotlin
-                </span>
+                <select
+                  className="problem-workspace-lang-select"
+                  value={language}
+                  onChange={handleLanguageChange}
+                  aria-label="Language"
+                >
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>{LANGUAGE_LABELS[lang]}</option>
+                  ))}
+                </select>
               </div>
               <div className="problem-workspace-actions">
                 <button
@@ -476,6 +529,7 @@ function ProblemWorkspace() {
                   className={canRunSamples ? 'problem-workspace-run-btn' : 'problem-workspace-placeholder-btn'}
                   disabled={!canRunSamples}
                   onClick={handleRunSamples}
+                  title="Send this draft and the sample inputs to the isolated judge"
                 >
                   {runStatus === 'running' ? 'Running…' : '▶ Run Samples'}
                 </button>
@@ -483,7 +537,7 @@ function ProblemWorkspace() {
                   type="button"
                   className="problem-workspace-reset-btn"
                   onClick={handleResetDraft}
-                  title="Reset this draft to the Kotlin starter code"
+                  title={`Reset this draft to the ${LANGUAGE_LABELS[language]} starter code`}
                 >
                   ↺ Reset
                 </button>
@@ -495,11 +549,11 @@ function ProblemWorkspace() {
               onChange={handleEditorChange}
               onUpdate={handleEditorUpdate}
               theme="none"
-              extensions={ikEditorExtensions}
-              placeholder={DEFAULT_KOTLIN_STARTER}
+              extensions={editorExtensions}
+              placeholder={starterFor(language)}
               basicSetup={editorBasicSetup}
               className="problem-workspace-editor-cm"
-              aria-label="Kotlin code editor"
+              aria-label={`${LANGUAGE_LABELS[language]} code editor`}
             />
 
             <div className="problem-workspace-editor-statusbar">
