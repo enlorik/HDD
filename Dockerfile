@@ -34,7 +34,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
-COPY server.js judge0.js localKotlinRunner.js outputNormalize.js kotlinLibrary.js cfStatementParser.js gymRunner.js ./
+COPY server.js judge0.js localKotlinRunner.js languageRunners.js outputNormalize.js kotlinLibrary.js cfStatementParser.js gymRunner.js ./
 
 # gymData/ (the Gym feature's real NEERC test data) is NOT committed to git -
 # it's a few hundred MB of static binary data that was making the repo's
