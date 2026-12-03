@@ -1,4 +1,6 @@
 // Public execution goes exclusively to an authenticated, isolated Judge0.
+import { Buffer } from 'node:buffer';
+import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expandKotlinLibrary } from './kotlinLibrary.js';
 import { LIMITS, mapJudge0Result } from './judge0.js';

@@ -2,6 +2,7 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { createRemoteProgram, JudgeUnavailable } from './judge0Remote.js';
 import { javaBin, runWithTimeout } from './localKotlinRunner.js';
