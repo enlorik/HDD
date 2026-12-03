@@ -24,12 +24,14 @@ function loadLanguage(gymId) {
 // same problem keeps each language's own in-progress draft instead of
 // overwriting it.
 function draftStorageKey(gymId, language) {
-  return `hdd-gym-draft-${gymId}-${language}`;
+  const legacyKey = `hdd-gym-draft-${gymId}`;
+  return language === 'kotlin' ? legacyKey : `${legacyKey}-${language}`;
 }
 
 function loadDraft(storageKey, language) {
   try {
-    const saved = localStorage.getItem(storageKey);
+    const saved = localStorage.getItem(storageKey)
+      ?? (language === 'kotlin' ? localStorage.getItem(`${storageKey}-kotlin`) : null);
     return saved === null ? DEFAULT_STARTERS[language] : saved;
   } catch {
     return DEFAULT_STARTERS[language];
@@ -109,7 +111,10 @@ function GymResult({ runStatus, runResult, runError }) {
 
 function GymWorkspace() {
   const { gymId } = useParams();
+  return <GymWorkspaceEditor key={gymId} gymId={gymId} />;
+}
 
+function GymWorkspaceEditor({ gymId }) {
   const [language, setLanguage] = useState(() => loadLanguage(gymId));
   const storageKey = useMemo(() => draftStorageKey(gymId, language), [gymId, language]);
   const [code, setCode] = useState(() => loadDraft(storageKey, language));
@@ -127,14 +132,7 @@ function GymWorkspace() {
   const [runResult, setRunResult] = useState(null);
   const [runError, setRunError] = useState('');
 
-  useEffect(() => {
-    setCode(loadDraft(storageKey, language));
-    setHasEdited(false);
-    setRunStatus('idle');
-    setRunResult(null);
-    setRunError('');
-    return () => { runAbortRef.current?.abort(); };
-  }, [storageKey, language]);
+  useEffect(() => () => { runAbortRef.current?.abort(); }, []);
 
   useEffect(() => {
     try {
@@ -220,11 +218,12 @@ function GymWorkspace() {
         signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setRunResult(data);
       setRunStatus('done');
     } catch (err) {
-      if (err.name === 'AbortError') return;
+      if (controller.signal.aborted || err.name === 'AbortError') return;
       setRunError(err.message || 'Failed to run against the test set.');
       setRunStatus('error');
     }
@@ -238,7 +237,15 @@ function GymWorkspace() {
   };
 
   const handleLanguageChange = (e) => {
-    setLanguage(e.target.value);
+    const nextLanguage = e.target.value;
+    if (nextLanguage === language) return;
+    runAbortRef.current?.abort();
+    setRunStatus('idle');
+    setRunResult(null);
+    setRunError('');
+    setCode(loadDraft(draftStorageKey(gymId, nextLanguage), nextLanguage));
+    setHasEdited(false);
+    setLanguage(nextLanguage);
   };
 
   const handleDividerMouseDown = useCallback((e) => {

@@ -150,6 +150,16 @@ function SampleResults({ runStatus, runResults, runError, hasSamples }) {
 
 function ProblemWorkspace() {
   const { contestId = '', index = '' } = useParams();
+  return (
+    <ProblemWorkspaceEditor
+      key={`${contestId}:${index}`}
+      contestId={contestId}
+      index={index}
+    />
+  );
+}
+
+function ProblemWorkspaceEditor({ contestId, index }) {
   const location = useLocation();
 
   const problemDetails = useMemo(() => {
@@ -187,12 +197,7 @@ function ProblemWorkspace() {
   const [runResults, setRunResults] = useState(null);
   const [runError, setRunError] = useState('');
 
-  useEffect(() => {
-    setRunStatus('idle');
-    setRunResults(null);
-    setRunError('');
-    return () => { runAbortRef.current?.abort(); };
-  }, [contestId, index]);
+  useEffect(() => () => { runAbortRef.current?.abort(); }, []);
 
   useEffect(() => {
     if (!contestId || !index) return;
@@ -219,15 +224,6 @@ function ProblemWorkspace() {
     loadStatement();
     return () => { cancelled = true; };
   }, [contestId, index]);
-
-  useEffect(() => {
-    function syncDraft() {
-      setCode(loadDraft(storageKey, language));
-      setHasEdited(false);
-    }
-
-    syncDraft();
-  }, [storageKey, language]);
 
   useEffect(() => {
     try {
@@ -306,13 +302,14 @@ function ProblemWorkspace() {
         signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
       setRunResults(data.results);
       setRunStatus('done');
     } catch (err) {
-      if (err.name === 'AbortError') return;
+      if (controller.signal.aborted || err.name === 'AbortError') return;
       setRunError(err.message || 'Failed to run samples.');
       setRunStatus('error');
     }
@@ -332,7 +329,15 @@ function ProblemWorkspace() {
   };
 
   const handleLanguageChange = (e) => {
-    setLanguage(e.target.value);
+    const nextLanguage = e.target.value;
+    if (nextLanguage === language) return;
+    runAbortRef.current?.abort();
+    setRunStatus('idle');
+    setRunResults(null);
+    setRunError('');
+    setCode(loadDraft(getDraftStorageKey(contestId, index, nextLanguage), nextLanguage));
+    setHasEdited(false);
+    setLanguage(nextLanguage);
   };
 
   const handleDividerMouseDown = useCallback((e) => {
