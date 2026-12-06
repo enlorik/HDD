@@ -211,8 +211,7 @@ function GymWorkspaceEditor({ gymId }) {
     setHasEdited(true);
   };
 
-  const handleLanguageChange = (e) => {
-    const nextLanguage = e.target.value;
+  const handleLanguageChange = (nextLanguage) => {
     if (nextLanguage === language) return;
     runAbortRef.current?.abort();
     setRunStatus('idle');
@@ -308,17 +307,23 @@ function GymWorkspaceEditor({ gymId }) {
         <section className="problem-workspace-main">
           <div className="problem-workspace-panel problem-workspace-panel--editor">
             <div className="problem-workspace-header">
-              <div className="problem-workspace-editor-tabs">
-                <select
-                  className="problem-workspace-lang-select"
-                  value={language}
-                  onChange={handleLanguageChange}
-                  aria-label="Language"
-                >
-                  {SUPPORTED_LANGUAGES.map((lang) => (
-                    <option key={lang} value={lang}>{LANGUAGE_LABELS[lang]}</option>
-                  ))}
-                </select>
+              <div className="problem-workspace-editor-tabs" role="tablist" aria-label="Language">
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    role="tab"
+                    aria-selected={lang === language}
+                    className={
+                      lang === language
+                        ? 'problem-workspace-lang-tab problem-workspace-lang-tab--active'
+                        : 'problem-workspace-lang-tab'
+                    }
+                    onClick={() => handleLanguageChange(lang)}
+                  >
+                    {LANGUAGE_LABELS[lang]}
+                  </button>
+                ))}
               </div>
               <div className="problem-workspace-actions">
                 <button

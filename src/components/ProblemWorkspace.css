@@ -141,12 +141,25 @@
   gap: 0.4rem;
   font-size: 0.82rem;
   font-weight: 700;
-  color: var(--ik-text);
+  font-family: inherit;
+  color: var(--ik-muted);
   background: var(--ik-surface);
   border: 1px solid var(--ik-border);
-  border-bottom: 2px solid var(--ik-yellow);
+  border-bottom: 2px solid transparent;
   border-radius: 6px 6px 0 0;
   padding: 0.38rem 0.85rem;
+  cursor: pointer;
+}
+.problem-workspace-lang-tab:hover {
+  color: var(--ik-text);
+}
+.problem-workspace-lang-tab:focus-visible {
+  outline: 2px solid var(--ik-cf);
+  outline-offset: 1px;
+}
+.problem-workspace-lang-tab--active {
+  color: var(--ik-text);
+  border-bottom-color: var(--ik-yellow);
 }
 
 .problem-workspace-lang-dot {
@@ -155,23 +168,6 @@
   border-radius: 50%;
   background: var(--ik-cf);
   flex: none;
-}
-
-.problem-workspace-lang-select {
-  font-size: 0.82rem;
-  font-weight: 700;
-  font-family: inherit;
-  color: var(--ik-text);
-  background: var(--ik-surface);
-  border: 1px solid var(--ik-border);
-  border-bottom: 2px solid var(--ik-yellow);
-  border-radius: 6px 6px 0 0;
-  padding: 0.38rem 0.6rem;
-  cursor: pointer;
-}
-.problem-workspace-lang-select:focus-visible {
-  outline: 2px solid var(--ik-cf);
-  outline-offset: 1px;
 }
 
 .problem-workspace-actions {
