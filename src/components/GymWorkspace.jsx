@@ -4,6 +4,7 @@ import CodeMirror from '@uiw/react-codemirror';
 import {
   DEFAULT_STARTERS, LANGUAGE_LABELS, SUPPORTED_LANGUAGES, getLanguageExtensions,
 } from './languageExtensions';
+import { getStatementPdfUrl } from '../data/neercStatementPdfs';
 import './ProblemWorkspace.css';
 import './GymWorkspace.css';
 
@@ -175,6 +176,7 @@ function GymWorkspaceEditor({ gymId }) {
   }), []);
 
   const editorExtensions = useMemo(() => getLanguageExtensions(language), [language]);
+  const statementPdfUrl = useMemo(() => getStatementPdfUrl(gymId), [gymId]);
 
   const canRun = problemStatus === 'ok' && runStatus !== 'running';
 
@@ -211,8 +213,7 @@ function GymWorkspaceEditor({ gymId }) {
     setHasEdited(true);
   };
 
-  const handleLanguageChange = (e) => {
-    const nextLanguage = e.target.value;
+  const handleLanguageChange = (nextLanguage) => {
     if (nextLanguage === language) return;
     runAbortRef.current?.abort();
     setRunStatus('idle');
@@ -272,21 +273,56 @@ function GymWorkspaceEditor({ gymId }) {
                 <span className="problem-workspace-badge">{problem.testCount} real tests</span>
               </div>
 
-              <div className="gym-statement-notice">
-                <p>
-                  This problem's statement isn't reproduced here — read it on
-                  the original Codeforces Gym page, then come back and solve
-                  it against the real test data below.
-                </p>
-                <a
-                  href={problem.gymUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="problem-workspace-link"
-                >
-                  Read the problem statement on Codeforces Gym ↗
-                </a>
-              </div>
+              {statementPdfUrl ? (
+                <div className="gym-statement-pdf">
+                  <div className="gym-statement-pdf-bar">
+                    <span>{problem.contestName} — official problem set</span>
+                    <a
+                      href={statementPdfUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="problem-workspace-link problem-workspace-link--secondary"
+                    >
+                      Open in new tab ↗
+                    </a>
+                  </div>
+                  <iframe
+                    src={statementPdfUrl}
+                    title={`${problem.contestName} problem statements`}
+                    className="gym-statement-pdf-frame"
+                  />
+                  <p className="gym-statement-pdf-hint">
+                    This is the whole contest's booklet, not just problem {problem.letter} —
+                    scroll or use your PDF viewer's search to jump to it. If the embedded
+                    view doesn't render (e.g. on mobile Safari), use "Open in new tab" above,
+                    or{' '}
+                    <a
+                      href={problem.gymUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="problem-workspace-link--secondary"
+                    >
+                      read it on Codeforces Gym ↗
+                    </a>.
+                  </p>
+                </div>
+              ) : (
+                <div className="gym-statement-notice">
+                  <p>
+                    This problem's statement isn't reproduced here — read it on
+                    the original Codeforces Gym page, then come back and solve
+                    it against the real test data below.
+                  </p>
+                  <a
+                    href={problem.gymUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="problem-workspace-link"
+                  >
+                    Read the problem statement on Codeforces Gym ↗
+                  </a>
+                </div>
+              )}
 
               <div className="gym-statement-notice gym-statement-notice--muted">
                 <p>
@@ -308,17 +344,23 @@ function GymWorkspaceEditor({ gymId }) {
         <section className="problem-workspace-main">
           <div className="problem-workspace-panel problem-workspace-panel--editor">
             <div className="problem-workspace-header">
-              <div className="problem-workspace-editor-tabs">
-                <select
-                  className="problem-workspace-lang-select"
-                  value={language}
-                  onChange={handleLanguageChange}
-                  aria-label="Language"
-                >
-                  {SUPPORTED_LANGUAGES.map((lang) => (
-                    <option key={lang} value={lang}>{LANGUAGE_LABELS[lang]}</option>
-                  ))}
-                </select>
+              <div className="problem-workspace-editor-tabs" role="tablist" aria-label="Language">
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    role="tab"
+                    aria-selected={lang === language}
+                    className={
+                      lang === language
+                        ? 'problem-workspace-lang-tab problem-workspace-lang-tab--active'
+                        : 'problem-workspace-lang-tab'
+                    }
+                    onClick={() => handleLanguageChange(lang)}
+                  >
+                    {LANGUAGE_LABELS[lang]}
+                  </button>
+                ))}
               </div>
               <div className="problem-workspace-actions">
                 <button

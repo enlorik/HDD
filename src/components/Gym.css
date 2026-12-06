@@ -36,6 +36,38 @@
 }
 .gym-status--error { color: var(--ik-red); }
 
+.gym-contest-group + .gym-contest-group {
+  margin-top: 2rem;
+}
+
+.gym-contest-group-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--ik-border);
+}
+
+.gym-contest-group-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ik-icpc);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.gym-contest-group-pdf-link {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ik-yellow);
+  text-decoration: none;
+}
+.gym-contest-group-pdf-link:hover {
+  text-decoration: underline;
+}
+
 .gym-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -55,15 +87,6 @@
 .gym-card:hover {
   background-color: var(--ik-card-hover);
   border-color: var(--ik-icpc);
-}
-
-.gym-card-contest {
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--ik-icpc);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  margin-bottom: 0.5rem;
 }
 
 .gym-card-title {
