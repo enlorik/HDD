@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { getStatementPdfUrl } from '../data/neercStatementPdfs';
 import './Gym.css';
 
 function formatMemory(bytes) {
@@ -10,7 +11,6 @@ function formatMemory(bytes) {
 function GymCard({ problem }) {
   return (
     <Link to={`/gym/${problem.id}`} className="gym-card">
-      <div className="gym-card-contest">{problem.contestName}</div>
       <div className="gym-card-title">
         <span className="gym-card-letter">{problem.letter}</span>
         {problem.title}
@@ -22,6 +22,28 @@ function GymCard({ problem }) {
       </div>
     </Link>
   );
+}
+
+// Groups problems by contest, preserving first-seen order (problems already
+// arrive sorted by id, which sorts by year then letter) - keeps every
+// contest's problems and its one statement-PDF booklet together.
+function groupByContest(problems) {
+  const groups = [];
+  const byName = new Map();
+  for (const problem of problems) {
+    let group = byName.get(problem.contestName);
+    if (!group) {
+      group = {
+        contestName: problem.contestName,
+        statementPdfUrl: getStatementPdfUrl(problem.id),
+        problems: [],
+      };
+      byName.set(problem.contestName, group);
+      groups.push(group);
+    }
+    group.problems.push(problem);
+  }
+  return groups;
 }
 
 function Gym() {
@@ -63,8 +85,8 @@ function Gym() {
           </p>
           <p className="gym-attribution">
             Test data sourced from each contest's official training archive.
-            Problem statements are not reproduced here — every card links to
-            the original problem on Codeforces Gym.
+            Each contest's official problem-statement booklet is linked
+            below its problems.
           </p>
         </div>
 
@@ -75,11 +97,26 @@ function Gym() {
           <p className="gym-status">No gym problems available yet.</p>
         )}
 
-        {status === 'ok' && problems.length > 0 && (
-          <div className="gym-grid">
-            {problems.map((p) => <GymCard key={p.id} problem={p} />)}
-          </div>
-        )}
+        {status === 'ok' && problems.length > 0 && groupByContest(problems).map((group) => (
+          <section key={group.contestName} className="gym-contest-group">
+            <div className="gym-contest-group-header">
+              <h2 className="gym-contest-group-title">{group.contestName}</h2>
+              {group.statementPdfUrl && (
+                <a
+                  href={group.statementPdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="gym-contest-group-pdf-link"
+                >
+                  Problem statements (PDF) ↗
+                </a>
+              )}
+            </div>
+            <div className="gym-grid">
+              {group.problems.map((p) => <GymCard key={p.id} problem={p} />)}
+            </div>
+          </section>
+        ))}
       </div>
     </div>
   );
