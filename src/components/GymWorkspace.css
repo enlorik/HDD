@@ -1,3 +1,80 @@
+/* ── Custom language dropdown (not a native <select>) ──────────────── */
+.gym-lang-picker {
+  position: relative;
+  display: inline-block;
+}
+
+.gym-lang-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ik-text);
+  background: var(--ik-surface);
+  border: 1px solid var(--ik-border);
+  border-radius: var(--ik-radius-sm);
+  padding: 0.38rem 0.7rem;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.gym-lang-picker-trigger:hover {
+  border-color: var(--ik-yellow);
+}
+.gym-lang-picker-trigger[aria-expanded="true"] {
+  border-color: var(--ik-yellow);
+  background: var(--ik-card);
+}
+
+.gym-lang-picker-chevron {
+  font-size: 0.65rem;
+  color: var(--ik-muted);
+  transition: transform 0.15s;
+}
+.gym-lang-picker-trigger[aria-expanded="true"] .gym-lang-picker-chevron {
+  transform: rotate(180deg);
+}
+
+.gym-lang-picker-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  min-width: 140px;
+  background: var(--ik-card);
+  border: 1px solid var(--ik-border);
+  border-radius: var(--ik-radius-sm);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  padding: 0.3rem;
+  list-style: none;
+  margin: 0;
+}
+
+.gym-lang-picker-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ik-text);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  cursor: pointer;
+}
+.gym-lang-picker-option:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.gym-lang-picker-option--active {
+  color: var(--ik-yellow);
+}
+
+.gym-lang-picker-check {
+  font-size: 0.78rem;
+  color: var(--ik-yellow);
+}
+
 .gym-statement-pdf {
   margin: 0.9rem 0;
 }

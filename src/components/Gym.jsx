@@ -16,7 +16,7 @@ function GymCard({ problem }) {
         {problem.title}
       </div>
       <div className="gym-card-meta">
-        <span>{problem.testCount} real tests</span>
+        <span>{problem.testCount} tests</span>
         {problem.timeLimitSeconds && <span>{problem.timeLimitSeconds}s</span>}
         {formatMemory(problem.memoryLimitBytes) && <span>{formatMemory(problem.memoryLimitBytes)}</span>}
       </div>
@@ -79,12 +79,9 @@ function Gym() {
         <div className="gym-header">
           <h1 className="gym-title">Gym</h1>
           <p className="gym-subtitle">
-            Real ICPC regional problems, checked against the actual full test
-            data published by the contest organizers — not just public
-            samples.
+            ICPC regional problems from each contest's official archive.
           </p>
           <p className="gym-attribution">
-            Test data sourced from each contest's official training archive.
             Each contest's official problem-statement booklet is linked
             below its problems.
           </p>
