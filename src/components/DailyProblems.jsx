@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchAllDailyProblems } from '../services/codeforcesService';
-import { buildProblemWorkspaceUrl } from '../utils/problemWorkspace';
 import './DailyProblems.css';
 
 const STORAGE_KEY = 'hdd-user-profile';
@@ -27,66 +26,46 @@ function ratingBadgeClass(rating) {
   return 'daily-rating-badge--red';
 }
 
-function ProblemCard({ displayName, problem, error }) {
+function ProblemRow({ displayName, problem, error }) {
   if (error) {
     return (
-      <div className="daily-card daily-card--error">
-        <div className="daily-card-tag">{displayName}</div>
-        <div className="daily-card-error-msg" role="alert">⚠ Failed to load – try refreshing</div>
+      <div className="daily-row daily-row--error">
+        <span className="daily-row-tag">{displayName}</span>
+        <span className="daily-row-error-msg" role="alert">⚠ Failed to load</span>
       </div>
     );
   }
 
   if (!problem) {
     return (
-      <div className="daily-card daily-card--empty">
-        <div className="daily-card-tag">{displayName}</div>
-        <div className="daily-card-empty-msg">No eligible problems found</div>
+      <div className="daily-row daily-row--empty">
+        <span className="daily-row-tag">{displayName}</span>
+        <span className="daily-row-empty-msg">No eligible problems</span>
       </div>
     );
   }
 
   const cfUrl = `https://codeforces.com/problemset/problem/${problem.contestId}/${problem.index}`;
-  const workspaceUrl = buildProblemWorkspaceUrl(problem);
 
   return (
-    <div className="daily-card">
-      <div className="daily-card-tag">{displayName}</div>
-      <div className="daily-card-name">{problem.name}</div>
-      <div className="daily-card-meta">
-        {problem.rating && (
-          <span className={`daily-rating-badge ${ratingBadgeClass(problem.rating)}`}>
-            {problem.rating}
-          </span>
-        )}
-        <span className="daily-problem-id">
-          {problem.contestId}{problem.index}
+    <div className="daily-row">
+      <span className="daily-row-tag">{displayName}</span>
+      <span className="daily-row-title" title={problem.name}>{problem.name}</span>
+      {problem.rating && (
+        <span className={`daily-rating-badge ${ratingBadgeClass(problem.rating)}`}>
+          {problem.rating}
         </span>
-      </div>
-      {problem.tags && problem.tags.length > 0 && (
-        <div className="daily-card-tags">
-          {problem.tags.map((t, i) => (
-            <span key={`${t}-${i}`} className="daily-tag-chip">{t}</span>
-          ))}
-        </div>
       )}
-      <div className="daily-card-actions">
-        <Link
-          to={workspaceUrl}
-          state={{ problem }}
-          className="daily-workspace-btn"
-        >
-          Open Workspace
-        </Link>
-        <a
-          href={cfUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="daily-solve-link"
-        >
-          Codeforces ↗
-        </a>
-      </div>
+      <a
+        href={cfUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="daily-row-link"
+        aria-label={`Open ${problem.name} on Codeforces`}
+        title="Open on Codeforces"
+      >
+        ↗
+      </a>
     </div>
   );
 }
@@ -119,15 +98,18 @@ function DailyProblems() {
     <div className="daily-container">
       <div className="daily-content">
         <div className="daily-header">
-          <h1 className="daily-title">Daily Problems</h1>
-          <p className="daily-date">Problems for {formatDate(new Date())}</p>
-          {!handle && (
-            <p className="daily-notice">
-              Set your Codeforces handle in{' '}
-              <Link to="/profile">Profile</Link>{' '}
-              to get personalised problems.
-            </p>
-          )}
+          <div className="daily-header-text">
+            <h1 className="daily-title">
+              Daily Problems <span className="daily-date">— {formatDate(new Date())}</span>
+            </h1>
+            {!handle && (
+              <p className="daily-notice">
+                Set your Codeforces handle in{' '}
+                <Link to="/profile">Profile</Link>{' '}
+                for personalised problems.
+              </p>
+            )}
+          </div>
           <button
             className="daily-refresh-btn"
             onClick={load}
@@ -144,7 +126,7 @@ function DailyProblems() {
         ) : (
           <div className="daily-grid">
             {items.map(({ tag, displayName, problem, error: tagError }) => (
-              <ProblemCard key={tag} displayName={displayName} problem={problem} error={tagError} />
+              <ProblemRow key={tag} displayName={displayName} problem={problem} error={tagError} />
             ))}
           </div>
         )}

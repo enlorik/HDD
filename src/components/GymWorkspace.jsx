@@ -47,7 +47,7 @@ const FAILURE_LABEL = {
 
 function GymResult({ runStatus, runResult, runError }) {
   if (runStatus === 'idle') {
-    return <p className="gym-run-placeholder">Run against the real test set to see results here.</p>;
+    return <p className="gym-run-placeholder">Run against the full test set to see results here.</p>;
   }
   if (runStatus === 'running') {
     return <p className="gym-run-placeholder">Compiling and running against the full test set…</p>;
@@ -81,6 +81,70 @@ function GymResult({ runStatus, runResult, runError }) {
       </div>
 
       {!allPassed && <p className="gym-run-placeholder">Hidden test input and output are not shown.</p>}
+    </div>
+  );
+}
+
+// Custom-styled dropdown (not a native <select>, not tabs) - a trigger
+// button showing the current language plus a floating option menu, closed
+// on an outside click or Escape.
+function GymLanguagePicker({ language, onChange }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function handlePointerDown(e) {
+      if (rootRef.current && !rootRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') setOpen(false);
+    }
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="gym-lang-picker" ref={rootRef}>
+      <button
+        type="button"
+        className="gym-lang-picker-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {LANGUAGE_LABELS[language]}
+        <span className="gym-lang-picker-chevron" aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <ul className="gym-lang-picker-menu" role="listbox" aria-label="Language">
+          {SUPPORTED_LANGUAGES.map((lang) => (
+            <li
+              key={lang}
+              role="option"
+              aria-selected={lang === language}
+              className={
+                lang === language
+                  ? 'gym-lang-picker-option gym-lang-picker-option--active'
+                  : 'gym-lang-picker-option'
+              }
+              onClick={() => {
+                onChange(lang);
+                setOpen(false);
+              }}
+            >
+              {LANGUAGE_LABELS[lang]}
+              {lang === language && <span className="gym-lang-picker-check" aria-hidden="true">✓</span>}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -247,7 +311,7 @@ function GymWorkspaceEditor({ gymId }) {
         style={{ '--left-pane-width': `${leftWidth}px` }}
       >
         <aside className="problem-workspace-panel problem-workspace-panel--statement">
-          <div className="problem-workspace-section-label">Gym — Real Full Tests</div>
+          <div className="problem-workspace-section-label">Gym — Full Tests</div>
 
           {problemStatus === 'loading' && <p className="problem-workspace-stmt-loading">Loading…</p>}
 
@@ -270,7 +334,7 @@ function GymWorkspaceEditor({ gymId }) {
               </div>
 
               <div className="problem-workspace-meta">
-                <span className="problem-workspace-badge">{problem.testCount} real tests</span>
+                <span className="problem-workspace-badge">{problem.testCount} tests</span>
               </div>
 
               {statementPdfUrl ? (
@@ -287,7 +351,7 @@ function GymWorkspaceEditor({ gymId }) {
                     </a>
                   </div>
                   <iframe
-                    src={statementPdfUrl}
+                    src={`${statementPdfUrl}#view=FitH`}
                     title={`${problem.contestName} problem statements`}
                     className="gym-statement-pdf-frame"
                   />
@@ -311,7 +375,7 @@ function GymWorkspaceEditor({ gymId }) {
                   <p>
                     This problem's statement isn't reproduced here — read it on
                     the original Codeforces Gym page, then come back and solve
-                    it against the real test data below.
+                    it below.
                   </p>
                   <a
                     href={problem.gymUrl}
@@ -325,10 +389,7 @@ function GymWorkspaceEditor({ gymId }) {
               )}
 
               <div className="gym-statement-notice gym-statement-notice--muted">
-                <p>
-                  Checked against the real full test set published by the
-                  contest organizer, not just public samples. Your submission is sent to an isolated judge.
-                </p>
+                <p>Your submission is sent to an isolated judge.</p>
               </div>
             </>
           )}
@@ -344,23 +405,8 @@ function GymWorkspaceEditor({ gymId }) {
         <section className="problem-workspace-main">
           <div className="problem-workspace-panel problem-workspace-panel--editor">
             <div className="problem-workspace-header">
-              <div className="problem-workspace-editor-tabs" role="tablist" aria-label="Language">
-                {SUPPORTED_LANGUAGES.map((lang) => (
-                  <button
-                    key={lang}
-                    type="button"
-                    role="tab"
-                    aria-selected={lang === language}
-                    className={
-                      lang === language
-                        ? 'problem-workspace-lang-tab problem-workspace-lang-tab--active'
-                        : 'problem-workspace-lang-tab'
-                    }
-                    onClick={() => handleLanguageChange(lang)}
-                  >
-                    {LANGUAGE_LABELS[lang]}
-                  </button>
-                ))}
+              <div className="problem-workspace-editor-tabs">
+                <GymLanguagePicker language={language} onChange={handleLanguageChange} />
               </div>
               <div className="problem-workspace-actions">
                 <button
