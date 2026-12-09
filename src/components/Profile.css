@@ -1,6 +1,6 @@
 /* ── Profile ────────────────────────────────────────────────────── */
 .profile-container {
-  min-height: 100vh;
+  min-height: calc(100vh - 56px);
   background-color: var(--ik-bg);
   color: var(--ik-text);
   padding: 1.75rem 2rem 3rem;
