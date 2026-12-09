@@ -3,24 +3,51 @@ import { Link } from 'react-router-dom';
 import { getStatementPdfUrl } from '../data/neercStatementPdfs';
 import './Gym.css';
 
-function formatMemory(bytes) {
-  if (!bytes) return null;
-  return `${Math.round(bytes / (1024 * 1024))} MB`;
+// All 5 current contest names share the same "(Northeastern European
+// Regional Contest)" suffix - redundant in a narrow column header, so
+// strip it and keep the full name as a hover title instead.
+function shortContestLabel(contestName) {
+  return contestName.replace(/\s*\([^)]*\)\s*$/, '');
 }
 
-function GymCard({ problem }) {
+function GymRow({ problem }) {
   return (
-    <Link to={`/gym/${problem.id}`} className="gym-card">
-      <div className="gym-card-title">
-        <span className="gym-card-letter">{problem.letter}</span>
-        {problem.title}
-      </div>
-      <div className="gym-card-meta">
-        <span>{problem.testCount} tests</span>
-        {problem.timeLimitSeconds && <span>{problem.timeLimitSeconds}s</span>}
-        {formatMemory(problem.memoryLimitBytes) && <span>{formatMemory(problem.memoryLimitBytes)}</span>}
-      </div>
+    <Link to={`/gym/${problem.id}`} className="gym-row" title={problem.title}>
+      <span className="gym-row-letter">{problem.letter}</span>
+      <span className="gym-row-title">{problem.title}</span>
+      <span className="gym-row-tests">{problem.testCount}</span>
     </Link>
+  );
+}
+
+function GymColumn({ group }) {
+  return (
+    <div className="gym-column">
+      <div className="gym-column-header">
+        <div className="gym-column-heading">
+          <h2 className="gym-column-title" title={group.contestName}>
+            {shortContestLabel(group.contestName)}
+          </h2>
+          <span className="gym-column-count">{group.problems.length}</span>
+        </div>
+        {group.statementPdfUrl && (
+          <a
+            href={group.statementPdfUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="gym-column-pdf-link"
+          >
+            Problem set (PDF) ↗
+          </a>
+        )}
+      </div>
+      <div
+        className="gym-column-rows"
+        style={{ gridTemplateRows: `repeat(${group.problems.length}, 1fr)` }}
+      >
+        {group.problems.map((p) => <GymRow key={p.id} problem={p} />)}
+      </div>
+    </div>
   );
 }
 
@@ -73,6 +100,8 @@ function Gym() {
     return () => { cancelled = true; };
   }, []);
 
+  const groups = groupByContest(problems);
+
   return (
     <div className="gym-container">
       <div className="gym-content">
@@ -80,10 +109,6 @@ function Gym() {
           <h1 className="gym-title">Gym</h1>
           <p className="gym-subtitle">
             ICPC regional problems from each contest's official archive.
-          </p>
-          <p className="gym-attribution">
-            Each contest's official problem-statement booklet is linked
-            below its problems.
           </p>
         </div>
 
@@ -94,26 +119,14 @@ function Gym() {
           <p className="gym-status">No gym problems available yet.</p>
         )}
 
-        {status === 'ok' && problems.length > 0 && groupByContest(problems).map((group) => (
-          <section key={group.contestName} className="gym-contest-group">
-            <div className="gym-contest-group-header">
-              <h2 className="gym-contest-group-title">{group.contestName}</h2>
-              {group.statementPdfUrl && (
-                <a
-                  href={group.statementPdfUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="gym-contest-group-pdf-link"
-                >
-                  Problem statements (PDF) ↗
-                </a>
-              )}
-            </div>
-            <div className="gym-grid">
-              {group.problems.map((p) => <GymCard key={p.id} problem={p} />)}
-            </div>
-          </section>
-        ))}
+        {status === 'ok' && groups.length > 0 && (
+          <div
+            className="gym-columns"
+            style={{ gridTemplateColumns: `repeat(${groups.length}, 1fr)` }}
+          >
+            {groups.map((group) => <GymColumn key={group.contestName} group={group} />)}
+          </div>
+        )}
       </div>
     </div>
   );
