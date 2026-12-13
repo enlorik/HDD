@@ -119,10 +119,17 @@ function Timeline() {
     return match ? match[0] : '#4a9eff';
   };
 
-  const rowHeight = 56;
+  const rowHeight = 64;
   const headerRowHeight = 60;
   const dividerRowHeight = 20;
   const todayColumn = 4; // visible weeks start at currentWeek-3, so "now" is the 4th column
+  // Floor width per week column - previously a plain 1fr column shrank to
+  // fit however many weeks were on screen, which crushed wrapped event
+  // titles down to an unreadable size once a title needed 2 lines. This
+  // keeps every column (and header cell) at a legible minimum width and
+  // lets .ec-scroll's existing horizontal scroll take over for the
+  // remaining weeks instead, rather than cramming all of them in.
+  const columnMinWidth = 200;
 
   // Only events whose [startWeek, startWeek+duration) interval actually
   // overlaps the displayed window belong on the grid at all - without this,
@@ -186,11 +193,16 @@ function Timeline() {
   const multiWeekRowCount = hasMultiWeek ? multiLaneCount : 0;
   const dividerRow = hasDivider ? multiWeekRowStart + multiWeekRowCount : null;
   const timedRowStart = hasDivider ? dividerRow + 1 : multiWeekRowStart + multiWeekRowCount;
+  // minmax(rowHeight, auto) instead of a flat rowHeight - a row needs to
+  // grow taller than the baseline whenever the longest title placed in it
+  // wraps onto more lines than a short one would, now that titles are no
+  // longer clamped/truncated (see .event-title in Timeline.css).
+  const eventRowHeight = `minmax(${rowHeight}px, auto)`;
   const gridTemplateRows = [
     `${headerRowHeight}px`,
-    ...(hasMultiWeek ? Array(multiWeekRowCount).fill(`${rowHeight}px`) : []),
+    ...(hasMultiWeek ? Array(multiWeekRowCount).fill(eventRowHeight) : []),
     ...(hasDivider ? [`${dividerRowHeight}px`] : []),
-    ...Array(totalTimedRows).fill(`${rowHeight}px`)
+    ...Array(totalTimedRows).fill(eventRowHeight)
   ].join(' ');
 
   // On a narrow viewport the grid is wider than the visible scroll container
@@ -276,11 +288,11 @@ function Timeline() {
                 mobile instead of squashing text illegibly or overflowing the
                 page. The label strip beside it never scrolls. */}
             <div className="ec-scroll" ref={ecScrollRef}>
-              <div className="ec-scroll-inner" style={{ minWidth: `${weeksToShow * 110}px` }}>
+              <div className="ec-scroll-inner" style={{ minWidth: `${weeksToShow * columnMinWidth}px` }}>
                 <div
                   className="ec-grid"
                   style={{
-                    gridTemplateColumns: `repeat(${weeksToShow}, 1fr)`,
+                    gridTemplateColumns: `repeat(${weeksToShow}, minmax(${columnMinWidth}px, 1fr))`,
                     gridTemplateRows
                   }}
                 >

@@ -165,18 +165,14 @@
 .event-title {
   color: #000;
   font-weight: 700;
-  font-size: 0.8rem;
+  font-size: 0.88rem;
   line-height: 1.3;
-  /* Wrap onto up to 2 lines instead of forcing the pill wider to fit a
-     nowrap title - long names clamp with an ellipsis on the 2nd line
-     rather than stretching the card past its time-span width. The
-     .ec-tooltip (hover/focus) already shows the full untruncated title,
-     so clamped text here is never actually inaccessible. */
+  /* Wrap onto as many lines as the full title actually needs instead of
+     forcing the pill wider to fit a nowrap title or clamping it with an
+     ellipsis - the whole name should always be readable in place. The
+     row itself is sized with minmax(rowHeight, auto) (see Timeline.jsx)
+     so a row grows to fit whichever event in it needs the most lines. */
   white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
   word-break: break-word;
   flex: 1;
   min-width: 0;
