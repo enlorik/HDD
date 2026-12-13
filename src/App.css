@@ -5,7 +5,7 @@
 
 /* ── Nav — IK top bar with pill tabs ─────────────────────────── */
 .app-nav {
-  background-color: rgba(20,20,20,0.96);
+  background-color: rgba(13,13,17,0.96);
   border-bottom: 1px solid var(--ik-border);
   position: sticky;
   top: 0;
@@ -26,9 +26,9 @@
 .app-logo {
   font-size: 1.4rem;
   font-weight: 800;
-  color: var(--ik-yellow);
+  color: var(--ik-accent);
   letter-spacing: 3px;
-  text-shadow: 0 0 20px var(--ik-yellow-glow);
+  text-shadow: 0 0 20px var(--ik-accent-glow);
   font-style: italic;
 }
 
@@ -67,9 +67,9 @@
   background: var(--ik-card);
 }
 .nav-link.active {
-  color: #1a1a1a;
-  background-color: var(--ik-yellow);
-  box-shadow: 0 2px 12px var(--ik-yellow-glow);
+  color: #fff;
+  background-color: var(--ik-accent);
+  box-shadow: 0 2px 12px var(--ik-accent-glow);
   font-style: italic;
 }
 

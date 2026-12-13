@@ -89,8 +89,8 @@
   flex: none;
   font-size: 0.64rem;
   font-weight: 700;
-  color: #1a1a1a;
-  background: var(--ik-yellow);
+  color: #fff;
+  background: var(--ik-accent);
   border-radius: 999px;
   padding: 1px 7px;
 }
@@ -136,7 +136,7 @@
   background-color: var(--ik-surface);
   border: 1px solid var(--ik-border);
   font-size: 0.64rem;
-  color: var(--ik-yellow);
+  color: var(--ik-accent);
 }
 
 .gym-row-title {
