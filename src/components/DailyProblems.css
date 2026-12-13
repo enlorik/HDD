@@ -111,25 +111,28 @@
 .daily-row {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  padding: 0 0.3rem;
+  gap: 0.6rem;
+  padding: 0 0.75rem;
+  border-radius: 6px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   min-width: 0;
+  transition: background-color 0.12s;
 }
 .daily-row:hover {
   background-color: rgba(255, 255, 255, 0.045);
 }
 
+/* Topic tag - a real filled pill, mirroring LeetCode's topic-tag chips */
 .daily-row-tag {
   flex: none;
-  font-size: 0.7rem;
-  font-weight: 800;
+  font-size: 0.68rem;
+  font-weight: 700;
   color: var(--ik-accent);
   letter-spacing: 0.02em;
-  background: rgba(168, 85, 247, 0.1);
-  border: 1px solid rgba(168, 85, 247, 0.3);
-  border-radius: 4px;
-  padding: 2px 6px;
+  background: rgba(168, 85, 247, 0.12);
+  border: 1px solid rgba(168, 85, 247, 0.28);
+  border-radius: 999px;
+  padding: 2px 9px;
   white-space: nowrap;
   max-width: 150px;
   overflow: hidden;
@@ -140,7 +143,7 @@
   flex: 1;
   min-width: 0;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ik-text);
   white-space: nowrap;
   overflow: hidden;
@@ -156,31 +159,18 @@
 }
 .daily-row-link:hover { color: var(--ik-cf); }
 
-/* rating badges — colored rounded pills */
+/* Difficulty/rating - LeetCode renders Easy/Medium/Hard as plain colored
+   text, not a filled badge, so hierarchy comes from color, not a pill. */
 .daily-rating-badge {
   flex: none;
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
   white-space: nowrap;
 }
-.daily-rating-badge--green {
-  background-color: rgba(76, 175, 80, 0.15);
-  color: #4caf50;
-}
-.daily-rating-badge--blue {
-  background-color: rgba(74, 158, 255, 0.15);
-  color: var(--ik-cf);
-}
-.daily-rating-badge--orange {
-  background-color: rgba(255, 107, 61, 0.15);
-  color: var(--ik-ioi);
-}
-.daily-rating-badge--red {
-  background-color: rgba(255, 77, 77, 0.15);
-  color: var(--ik-red);
-}
+.daily-rating-badge--green { color: #4caf50; }
+.daily-rating-badge--blue { color: var(--ik-cf); }
+.daily-rating-badge--orange { color: var(--ik-ioi); }
+.daily-rating-badge--red { color: var(--ik-red); }
 
 /* empty / error rows */
 .daily-row-empty-msg {
