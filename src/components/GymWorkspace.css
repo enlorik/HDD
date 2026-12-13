@@ -20,10 +20,10 @@
   transition: border-color 0.15s, background-color 0.15s;
 }
 .gym-lang-picker-trigger:hover {
-  border-color: var(--ik-yellow);
+  border-color: var(--ik-accent);
 }
 .gym-lang-picker-trigger[aria-expanded="true"] {
-  border-color: var(--ik-yellow);
+  border-color: var(--ik-accent);
   background: var(--ik-card);
 }
 
@@ -67,12 +67,12 @@
   background: rgba(255, 255, 255, 0.06);
 }
 .gym-lang-picker-option--active {
-  color: var(--ik-yellow);
+  color: var(--ik-accent);
 }
 
 .gym-lang-picker-check {
   font-size: 0.78rem;
-  color: var(--ik-yellow);
+  color: var(--ik-accent);
 }
 
 .gym-statement-pdf {

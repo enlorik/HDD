@@ -140,8 +140,8 @@
   font-size: 1.3rem; margin: 0; color: var(--ik-text); font-weight: 700;
 }
 .bounty-modal-reward {
-  background-color: var(--ik-yellow);
-  color: #1a1a1a;
+  background-color: var(--ik-accent);
+  color: #fff;
   padding: 5px 12px;
   border-radius: 999px;
   font-weight: 700; font-size: 0.85rem;

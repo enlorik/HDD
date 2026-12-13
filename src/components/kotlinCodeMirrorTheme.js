@@ -16,17 +16,17 @@ export const kotlinLanguage = StreamLanguage.define(kotlin);
 // (src/index.css) rather than importing a canned theme, so the editor
 // reads as part of HDD, not a bolted-on third-party widget.
 const colors = {
-  bg: '#101216',       // matches the previous textarea's editor background
-  surface: '#1a1d22',
-  border: '#333333',   // var(--ik-border)
-  text: '#f0f0f0',     // var(--ik-text)
-  muted: '#888888',    // var(--ik-muted)
-  yellow: '#f4e84a',   // var(--ik-yellow)
-  cf: '#4a9eff',        // var(--ik-cf)
-  green: '#4caf50',    // var(--ik-green)
-  red: '#ff4d4d',       // var(--ik-red)
-  orange: '#ff6b3d',   // var(--ik-ioi)
-  purple: '#9c4aff',   // var(--ik-icpc)
+  bg: '#0e0e13',             // close to the page's --ik-bg, kept as its own shade
+  surface: '#17171d',
+  border: 'rgba(255, 255, 255, 0.08)', // var(--ik-border)
+  text: '#ededf1',           // var(--ik-text)
+  muted: '#a3a3ad',          // var(--ik-muted)
+  accent: '#6c72e0',         // var(--ik-accent)
+  cf: '#4a9eff',             // var(--ik-cf)
+  green: '#4caf50',          // var(--ik-green)
+  red: '#ff4d4d',            // var(--ik-red)
+  orange: '#ff6b3d',         // var(--ik-ioi)
+  purple: '#8f6fe0',         // var(--ik-icpc)
   caret: '#8fb6ff',
   selection: 'rgba(74, 158, 255, 0.25)',
   activeLine: 'rgba(255, 255, 255, 0.04)',
@@ -59,8 +59,8 @@ export const ikEditorTheme = EditorView.theme(
     },
     '.cm-lineNumbers .cm-gutterElement': { padding: '0 0.75rem 0 0.5rem' },
     '.cm-matchingBracket, .cm-nonmatchingBracket': {
-      backgroundColor: 'rgba(244, 232, 74, 0.18)',
-      outline: `1px solid ${colors.yellow}`,
+      backgroundColor: 'rgba(108, 114, 224, 0.18)',
+      outline: `1px solid ${colors.accent}`,
     },
     '.cm-scroller': { overflow: 'auto' },
     '&.cm-focused': { outline: 'none' },
@@ -78,8 +78,8 @@ export const ikEditorTheme = EditorView.theme(
 );
 
 export const ikHighlightStyle = HighlightStyle.define([
-  { tag: t.keyword, color: colors.yellow, fontWeight: '600' },
-  { tag: [t.controlKeyword, t.operatorKeyword, t.modifier], color: colors.yellow },
+  { tag: t.keyword, color: colors.accent, fontWeight: '600' },
+  { tag: [t.controlKeyword, t.operatorKeyword, t.modifier], color: colors.accent },
   { tag: t.typeName, color: colors.purple },
   { tag: t.className, color: colors.purple },
   { tag: [t.function(t.variableName), t.function(t.propertyName)], color: colors.cf },

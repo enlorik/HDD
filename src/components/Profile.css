@@ -35,7 +35,7 @@
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--ik-yellow);
+  color: var(--ik-accent);
   margin-bottom: 1.25rem;
   padding-bottom: 0.6rem;
   border-bottom: 1px solid var(--ik-border);
@@ -66,8 +66,8 @@
   box-sizing: border-box;
 }
 .profile-input:focus {
-  border-color: var(--ik-yellow);
-  box-shadow: 0 0 0 3px rgba(244,232,74,0.12);
+  border-color: var(--ik-accent);
+  box-shadow: 0 0 0 3px rgba(108, 114, 224,0.12);
 }
 .profile-input::placeholder { color: var(--ik-muted2); }
 
@@ -79,15 +79,15 @@
 }
 
 .profile-link { color: var(--ik-cf); }
-.profile-link:hover { color: var(--ik-yellow); }
+.profile-link:hover { color: var(--ik-accent); }
 
 .profile-actions {
   display: flex; align-items: center; gap: 1.1rem;
 }
 
 .profile-save-btn {
-  background-color: var(--ik-yellow);
-  color: #1a1a1a;
+  background-color: var(--ik-accent);
+  color: #fff;
   border: none;
   border-radius: 999px;
   padding: 0.65rem 2rem;
@@ -100,7 +100,7 @@
 }
 .profile-save-btn:hover {
   background-color: #fff;
-  box-shadow: 0 4px 16px var(--ik-yellow-glow);
+  box-shadow: 0 4px 16px var(--ik-accent-glow);
 }
 
 .profile-saved-msg {
