@@ -87,7 +87,7 @@ export function formatContestsForTimeline(contests, referenceDate = new Date()) 
       case 'IOI':
         return { start: '#ff6b3d', end: '#ff8c5c' };
       case 'ICPC':
-        return { start: '#9c4aff', end: '#b56bff' };
+        return { start: '#7c3aed', end: '#d946ef' };
       default:
         return { start: '#808080', end: '#a0a0a0' };
     }

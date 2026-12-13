@@ -5,27 +5,33 @@
 }
 
 :root {
-  /* Calm, cool-toned dark palette - Linear's near-black-with-a-violet-
-     whisper for bg/surface/card, Vercel's alpha-hairline approach for
-     borders. Accent swapped from a loud saturated yellow to a muted
-     indigo-violet (Linear's brand family) so it reads as "calm" rather
-     than "alert" against the cooler neutral base. */
-  --ik-bg:         #0d0d11;
-  --ik-surface:    #15151a;
-  --ik-card:       #1c1c22;
-  --ik-card-hover: #24242b;
-  --ik-border:     rgba(255, 255, 255, 0.08);
-  --ik-accent:     #6c72e0;
-  --ik-accent-dim: rgba(108, 114, 224, 0.14);
-  --ik-accent-glow:rgba(108, 114, 224, 0.4);
+  /* Bold purple-native dark palette (v2) - every neutral is hue-shifted
+     toward violet (not just the accent), with a genuinely saturated
+     accent and a deliberate gradient on primary/active elements. Real
+     CP sites (LeetCode, Codeforces, HackerRank, Codewars) were researched
+     directly and honestly don't center purple as a brand-wide statement
+     the way this does - Codewars comes closest (purple = top kyu rank),
+     everyone else uses it as one badge color among many at most. This
+     palette borrows that "purple = elevated/premium" meaning and renders
+     it with contemporary saturation/gradient confidence, as a deliberate
+     new design choice rather than a restoration of CP-site convention. */
+  --ik-bg:         #09070d;
+  --ik-surface:    #141020;
+  --ik-card:       #1d1730;
+  --ik-card-hover: #271e3f;
+  --ik-border:     #352a52;
+  --ik-accent:     #a855f7;
+  --ik-accent-dim: rgba(168, 85, 247, 0.16);
+  --ik-accent-glow:rgba(168, 85, 247, 0.45);
+  --ik-accent-gradient: linear-gradient(135deg, #7c3aed, #d946ef);
   --ik-cf:         #4a9eff;
   --ik-ioi:        #ff6b3d;
-  --ik-icpc:       #8f6fe0;
+  --ik-icpc:       #d946ef;
   --ik-green:      #4caf50;
   --ik-red:        #ff4d4d;
-  --ik-text:       #ededf1;
-  --ik-muted:      #a3a3ad;
-  --ik-muted2:     #6b6b76;
+  --ik-text:       #f3eefb;
+  --ik-muted:      #9b8fb8;
+  --ik-muted2:     #6b5f85;
   --ik-radius:     12px;
   --ik-radius-sm:  8px;
   --ik-sans:       'Inter', system-ui, sans-serif;

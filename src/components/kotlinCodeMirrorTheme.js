@@ -16,19 +16,19 @@ export const kotlinLanguage = StreamLanguage.define(kotlin);
 // (src/index.css) rather than importing a canned theme, so the editor
 // reads as part of HDD, not a bolted-on third-party widget.
 const colors = {
-  bg: '#0e0e13',             // close to the page's --ik-bg, kept as its own shade
-  surface: '#17171d',
-  border: 'rgba(255, 255, 255, 0.08)', // var(--ik-border)
-  text: '#ededf1',           // var(--ik-text)
-  muted: '#a3a3ad',          // var(--ik-muted)
-  accent: '#6c72e0',         // var(--ik-accent)
+  bg: '#08060c',             // close to the page's --ik-bg, kept as its own shade
+  surface: '#13101c',
+  border: '#352a52',        // var(--ik-border)
+  text: '#f3eefb',          // var(--ik-text)
+  muted: '#9b8fb8',         // var(--ik-muted)
+  accent: '#a855f7',        // var(--ik-accent)
   cf: '#4a9eff',             // var(--ik-cf)
   green: '#4caf50',          // var(--ik-green)
   red: '#ff4d4d',            // var(--ik-red)
   orange: '#ff6b3d',         // var(--ik-ioi)
-  purple: '#8f6fe0',         // var(--ik-icpc)
-  caret: '#8fb6ff',
-  selection: 'rgba(74, 158, 255, 0.25)',
+  purple: '#d946ef',         // var(--ik-icpc)
+  caret: '#c084fc',
+  selection: 'rgba(168, 85, 247, 0.28)',
   activeLine: 'rgba(255, 255, 255, 0.04)',
 };
 
@@ -59,7 +59,7 @@ export const ikEditorTheme = EditorView.theme(
     },
     '.cm-lineNumbers .cm-gutterElement': { padding: '0 0.75rem 0 0.5rem' },
     '.cm-matchingBracket, .cm-nonmatchingBracket': {
-      backgroundColor: 'rgba(108, 114, 224, 0.18)',
+      backgroundColor: 'rgba(168, 85, 247, 0.18)',
       outline: `1px solid ${colors.accent}`,
     },
     '.cm-scroller': { overflow: 'auto' },
