@@ -187,7 +187,7 @@
   transform: translateX(-50%);
   background: #0a0a0a;
   border: 1px solid var(--ik-border);
-  border-left: 3px solid var(--ik-yellow);
+  border-left: 3px solid var(--ik-accent);
   color: var(--ik-text);
   font-size: 0.78rem;
   font-weight: 600;

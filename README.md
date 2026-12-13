@@ -11,12 +11,7 @@ A React + Vite competitive programming dashboard for tracking Codeforces contest
 - Toggle individual contests on or off; preferences persist across sessions via `localStorage`.
 - Click any contest bar to open its Codeforces page.
 
-### 2. Bounty Board (`/bounty`)
-- Card grid of active and upcoming Codeforces contests.
-- Each card shows the contest type badge, name, phase, and start date.
-- Click a card to go directly to the Codeforces contest page.
-
-### 3. Daily Problems (`/daily`)
+### 2. Daily Problems (`/daily`)
 - One recommended Codeforces problem per topic tag across **34 tags**.
 - Problems are personalised to your current rating and filtered to exclude problems you've already solved.
 - Default rating of 1200 is used when no handle is set.
@@ -24,12 +19,12 @@ A React + Vite competitive programming dashboard for tracking Codeforces contest
 - Rating badge colour coding: ≤ 1200 green, ≤ 1600 blue, ≤ 2000 orange, > 2000 red.
 - Manual **🔄 Refresh** button to reload all cards.
 
-### 4. Profile (`/profile`)
+### 3. Profile (`/profile`)
 - Store your Codeforces handle locally.
 - Data is saved to `localStorage` under the key `hdd-user-profile` — no account required.
 - The handle is used by the Daily Problems page to fetch your rating and filter solved problems.
 
-### 5. Kotlin Problem Workspace
+### 4. Kotlin Problem Workspace
 - New drafts start with `import hdd.algos.*` and can use the algorithms from [`enlorik/kotlin-cpp`](https://github.com/enlorik/kotlin-cpp) without displaying their implementation in the editor.
 - Immediately before a Judge0 run, the server reads `tools/registry.json`, fetches the registered Kotlin files, removes the HDD-only import, and appends the library to the temporary submission.
 - The expanded source is never saved over the local draft. Library files are cached for five minutes, so updates to `kotlin-cpp` sync automatically without a new HDD deploy.
@@ -54,7 +49,6 @@ HDD/
 ├── src/
 │   ├── components/
 │   │   ├── Timeline.jsx / .css
-│   │   ├── Bounty.jsx / .css
 │   │   ├── DailyProblems.jsx / .css
 │   │   └── Profile.jsx / .css
 │   ├── services/
@@ -123,7 +117,7 @@ The app is configured for [Railway](https://railway.app) via `railway.json`:
 
 ## Design notes
 
-**Why a proxy server for a frontend app** — Codeforces doesn't send CORS headers, so the browser can't call the API directly. The Express proxy handles that for proxied endpoints, and also scrapes problem statement HTML, which is impossible cross-origin from the browser. Note that the Timeline and Bounty pages fetch contest data directly from the browser (not via the proxy), so the rate limiter only covers the proxied daily-problems and statement endpoints — not all Codeforces traffic.
+**Why a proxy server for a frontend app** — Codeforces doesn't send CORS headers, so the browser can't call the API directly. The Express proxy handles that for proxied endpoints, and also scrapes problem statement HTML, which is impossible cross-origin from the browser. Note that the Timeline page fetches contest data directly from the browser (not via the proxy), so the rate limiter only covers the proxied daily-problems and statement endpoints — not all Codeforces traffic.
 
 **Why the daily pick is deterministic** — For the same date, rating, and solved-problem history, the pick is always identical. Refreshing doesn't reroll (no slot-machine effect), and the result is easy to test: fix the date and inputs, snapshot the expected output. Two users with the same rating and solved set get the same problem; users with different ratings or solved sets get different candidates and may get different picks — the pick is stable per user across the day, not globally uniform.
 
