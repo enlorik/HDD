@@ -76,9 +76,11 @@
 }
 
 .gym-column-title {
-  font-size: 0.84rem;
-  font-weight: 800;
-  color: var(--ik-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ik-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -114,12 +116,14 @@
 .gym-row {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.5rem;
   min-width: 0;
-  padding: 0 0.1rem;
+  padding: 0 0.4rem;
+  border-radius: 6px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   text-decoration: none;
   color: var(--ik-text);
+  transition: background-color 0.12s;
 }
 .gym-row:hover {
   background-color: rgba(255, 255, 255, 0.045);
@@ -132,10 +136,12 @@
   justify-content: center;
   width: 1.3rem;
   height: 1.3rem;
-  border-radius: 50%;
+  border-radius: 6px;
   background-color: var(--ik-surface);
   border: 1px solid var(--ik-border);
   font-size: 0.64rem;
+  font-weight: 700;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
   color: var(--ik-accent);
 }
 
@@ -143,7 +149,7 @@
   flex: 1;
   min-width: 0;
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

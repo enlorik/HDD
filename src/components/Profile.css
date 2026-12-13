@@ -89,7 +89,7 @@
   background: var(--ik-accent-gradient);
   color: #fff;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--ik-radius-sm);
   padding: 0.65rem 2rem;
   font-size: 0.88rem;
   font-weight: 800;
