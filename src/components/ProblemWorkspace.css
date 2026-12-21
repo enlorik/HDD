@@ -81,6 +81,31 @@
   margin-bottom: 0.8rem;
 }
 
+/* Tab bar above the statement panel (Description/Solutions/Submissions) -
+   only Description is backed by real data for a Codeforces problem, so
+   the other two are present as disabled tabs (a real structural anchor
+   and future extension point) rather than omitted entirely. */
+.problem-workspace-stmt-tabs {
+  display: flex;
+  gap: 1.1rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--ik-border);
+}
+.problem-workspace-stmt-tab {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ik-muted);
+  cursor: default;
+}
+.problem-workspace-stmt-tab--active {
+  color: var(--ik-accent);
+}
+.problem-workspace-stmt-tab--disabled {
+  color: var(--ik-muted2);
+  cursor: not-allowed;
+}
+
 .problem-workspace-title {
   font-size: 1.45rem;
   line-height: 1.2;
@@ -109,13 +134,6 @@
   font-size: 0.78rem;
   font-weight: 700;
   padding: 0.2rem 0.65rem;
-}
-
-.problem-workspace-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-bottom: 1rem;
 }
 
 .problem-workspace-tag {
@@ -384,38 +402,52 @@
   margin: 0;
 }
 
-.problem-workspace-sample {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+/* Example blocks - a single bordered block per example with stacked
+   Input:/Output: lines, matching LeetCode's format, instead of two
+   side-by-side Input/Output boxes (which read cramped in a narrow pane). */
+.problem-workspace-example {
   margin-top: 0.35rem;
 }
 
-.problem-workspace-sample-col {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.problem-workspace-sample-label {
-  font-size: 0.72rem;
+.problem-workspace-example-title {
+  font-size: 0.85rem;
   font-weight: 700;
-  color: var(--ik-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: var(--ik-text);
+  margin-bottom: 0.4rem;
 }
 
-.problem-workspace-sample-pre {
+.problem-workspace-example-box {
   background: #08060c;
   border: 1px solid var(--ik-border);
   border-radius: var(--ik-radius-sm);
-  padding: 0.55rem 0.7rem;
-  font: 0.82rem/1.5 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  padding: 0.65rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.problem-workspace-example-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+}
+
+.problem-workspace-example-key {
+  flex: none;
+  font-weight: 700;
+  color: var(--ik-muted);
+}
+
+.problem-workspace-example-value {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
   color: var(--ik-text);
   margin: 0;
-  white-space: pre;
-  overflow-x: auto;
-  max-width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .problem-workspace-stmt-text p {
@@ -494,11 +526,16 @@
 }
 
 .problem-workspace-results-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-family: inherit;
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--ik-muted);
   padding: 0.3rem 0.1rem;
-  border-bottom: 2px solid transparent;
+  cursor: pointer;
 }
 
 .problem-workspace-results-tab--active {
@@ -518,64 +555,79 @@
   margin: 0.25rem 0 0;
 }
 
-.problem-workspace-results-list {
+/* ---- Testcase / Test Result console (tabs set in JSX) -------------------- */
+
+.problem-workspace-testcase,
+.problem-workspace-testresult {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-  margin-top: 0.5rem;
-}
-
-.problem-workspace-result-card {
-  border: 1px solid var(--ik-border);
-  border-radius: var(--ik-radius-sm);
-  padding: 0.75rem 0.85rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.problem-workspace-result-card--ok {
-  border-left: 3px solid #3dba6f;
-}
-
-.problem-workspace-result-card--fail {
-  border-left: 3px solid #e05050;
-}
-
-.problem-workspace-result-card--error {
-  border-left: 3px solid #e09050;
-}
-
-.problem-workspace-result-header {
-  display: flex;
-  align-items: center;
   gap: 0.6rem;
+  margin-top: 0.3rem;
+}
+
+.problem-workspace-case-pills {
+  display: flex;
   flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
-.problem-workspace-result-sample {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--ik-text);
-}
-
-.problem-workspace-result-status {
+.problem-workspace-case-pill {
+  font-family: inherit;
   font-size: 0.78rem;
   font-weight: 600;
+  color: var(--ik-muted);
+  background: var(--ik-surface);
+  border: 1px solid var(--ik-border);
+  border-radius: var(--ik-radius-sm);
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+  transition: border-color 0.12s, color 0.12s;
 }
-
-.problem-workspace-result-status--ok {
+.problem-workspace-case-pill--active {
+  color: var(--ik-text);
+  border-color: var(--ik-accent);
+}
+.problem-workspace-case-pill--ok {
   color: #3dba6f;
 }
-
-.problem-workspace-result-status--fail {
+.problem-workspace-case-pill--fail {
   color: #e05050;
+}
+.problem-workspace-case-pill--ok.problem-workspace-case-pill--active {
+  border-color: #3dba6f;
+}
+.problem-workspace-case-pill--fail.problem-workspace-case-pill--active {
+  border-color: #e05050;
+}
+
+.problem-workspace-verdict {
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--ik-border);
+}
+.problem-workspace-verdict-headline {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+.problem-workspace-verdict--ok .problem-workspace-verdict-headline {
+  color: #3dba6f;
+}
+.problem-workspace-verdict--fail .problem-workspace-verdict-headline {
+  color: #e05050;
+}
+.problem-workspace-verdict-sub {
+  font-size: 0.8rem;
+  color: var(--ik-muted);
+  margin-top: 0.2rem;
+}
+
+.problem-workspace-result-stats {
+  display: flex;
+  gap: 0.75rem;
 }
 
 .problem-workspace-result-meta {
   font-size: 0.74rem;
   color: var(--ik-muted);
-  margin-left: auto;
 }
 
 .problem-workspace-result-cols {
