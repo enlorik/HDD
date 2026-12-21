@@ -60,16 +60,46 @@ function StatementHtml({ html, fallback }) {
   );
 }
 
-const STATUS_LABEL = {
-  matches: 'Matches sample',
-  mismatch: 'Does not match sample',
-  compilation_error: 'Compilation Error',
+// Headline wording for the Test Result verdict banner - Title Case to match
+// how LeetCode's own verdict headline reads ("Wrong Answer", not "Does not
+// match sample").
+const VERDICT_HEADLINE = {
+  mismatch: 'Wrong Answer',
   runtime_error: 'Runtime Error',
-  time_limit: 'Time Limit',
+  time_limit: 'Time Limit Exceeded',
   internal_error: 'Internal Error',
 };
 
-function SampleResults({ runStatus, runResults, runError, hasSamples }) {
+function TestcasePanel({ samples, selectedCase, onSelectCase }) {
+  if (!samples?.length) {
+    return <p className="problem-workspace-run-placeholder">No samples available for this problem.</p>;
+  }
+
+  const active = Math.min(selectedCase, samples.length - 1);
+
+  return (
+    <div className="problem-workspace-testcase">
+      <div className="problem-workspace-case-pills">
+        {samples.map((_, i) => (
+          <button
+            key={i}
+            type="button"
+            className={`problem-workspace-case-pill${i === active ? ' problem-workspace-case-pill--active' : ''}`}
+            onClick={() => onSelectCase(i)}
+          >
+            Case {i + 1}
+          </button>
+        ))}
+      </div>
+      <div className="problem-workspace-result-label">Input</div>
+      <pre className="problem-workspace-result-pre">{samples[active].input}</pre>
+      <div className="problem-workspace-result-label">Expected Output</div>
+      <pre className="problem-workspace-result-pre">{samples[active].output}</pre>
+    </div>
+  );
+}
+
+function TestResultPanel({ runStatus, runResults, runError, hasSamples, selectedCase, onSelectCase }) {
   if (!hasSamples) {
     return <p className="problem-workspace-run-placeholder">No samples available for this problem.</p>;
   }
@@ -90,60 +120,80 @@ function SampleResults({ runStatus, runResults, runError, hasSamples }) {
     return <p className="problem-workspace-run-placeholder">No results returned.</p>;
   }
 
-  // If every result has a compilation error, show the compile output once.
+  // If every result has a compilation error, the per-case breakdown below
+  // doesn't apply - nothing ran at all, so show one shared verdict instead.
   const allCompileError = runResults.every(r => r.status === 'compilation_error');
-  const sharedCompileOutput = allCompileError ? runResults[0].compileOutput : null;
+  if (allCompileError) {
+    return (
+      <div className="problem-workspace-verdict problem-workspace-verdict--fail">
+        <div className="problem-workspace-verdict-headline">Compilation Error</div>
+        <pre className="problem-workspace-result-pre problem-workspace-result-pre--err">
+          {runResults[0].compileOutput}
+        </pre>
+      </div>
+    );
+  }
+
+  const passedCount = runResults.filter(r => r.matches).length;
+  const allPassed = passedCount === runResults.length;
+  const active = Math.min(selectedCase, runResults.length - 1);
+  const r = runResults[active];
+  const firstFailed = runResults.find(x => !x.matches);
 
   return (
-    <div className="problem-workspace-results-list">
-      {sharedCompileOutput && (
-        <div className="problem-workspace-result-card problem-workspace-result-card--error">
-          <div className="problem-workspace-result-status">Compilation Error</div>
+    <div className="problem-workspace-testresult">
+      <div className={`problem-workspace-verdict ${allPassed ? 'problem-workspace-verdict--ok' : 'problem-workspace-verdict--fail'}`}>
+        <div className="problem-workspace-verdict-headline">
+          {allPassed ? 'Accepted' : (VERDICT_HEADLINE[firstFailed?.status] ?? 'Wrong Answer')}
+        </div>
+        <div className="problem-workspace-verdict-sub">{passedCount} / {runResults.length} testcases passed</div>
+      </div>
+
+      <div className="problem-workspace-case-pills">
+        {runResults.map((res, i) => (
+          <button
+            key={i}
+            type="button"
+            className={
+              `problem-workspace-case-pill problem-workspace-case-pill--${res.matches ? 'ok' : 'fail'}` +
+              (i === active ? ' problem-workspace-case-pill--active' : '')
+            }
+            onClick={() => onSelectCase(i)}
+          >
+            Case {i + 1}
+          </button>
+        ))}
+      </div>
+
+      <div className="problem-workspace-result-cols">
+        <div className="problem-workspace-result-col">
+          <div className="problem-workspace-result-label">Expected</div>
+          <pre className="problem-workspace-result-pre">{r.expected}</pre>
+        </div>
+        <div className="problem-workspace-result-col">
+          <div className="problem-workspace-result-label">Output</div>
+          <pre className="problem-workspace-result-pre">{r.stdout ?? '(no output)'}</pre>
+        </div>
+      </div>
+
+      {r.compileOutput && (
+        <>
           <div className="problem-workspace-result-label">Compiler output</div>
-          <pre className="problem-workspace-result-pre">{sharedCompileOutput}</pre>
+          <pre className="problem-workspace-result-pre problem-workspace-result-pre--err">{r.compileOutput}</pre>
+        </>
+      )}
+      {r.stderr && (
+        <>
+          <div className="problem-workspace-result-label">Stderr</div>
+          <pre className="problem-workspace-result-pre problem-workspace-result-pre--err">{r.stderr}</pre>
+        </>
+      )}
+      {(r.time != null || r.memory != null) && (
+        <div className="problem-workspace-result-stats">
+          {r.time != null && <span className="problem-workspace-result-meta">{r.time}s</span>}
+          {r.memory != null && <span className="problem-workspace-result-meta">{Math.round(r.memory / 1024)} MB</span>}
         </div>
       )}
-      {runResults.map((r) => (
-        <div
-          key={r.sample}
-          className={`problem-workspace-result-card problem-workspace-result-card--${r.matches ? 'ok' : 'fail'}`}
-        >
-          <div className="problem-workspace-result-header">
-            <span className="problem-workspace-result-sample">Sample {r.sample}</span>
-            <span className={`problem-workspace-result-status problem-workspace-result-status--${r.matches ? 'ok' : 'fail'}`}>
-              {STATUS_LABEL[r.status] ?? r.status}
-            </span>
-            {r.time != null && (
-              <span className="problem-workspace-result-meta">{r.time}s</span>
-            )}
-            {r.memory != null && (
-              <span className="problem-workspace-result-meta">{Math.round(r.memory / 1024)} MB</span>
-            )}
-          </div>
-          <div className="problem-workspace-result-cols">
-            <div className="problem-workspace-result-col">
-              <div className="problem-workspace-result-label">Expected</div>
-              <pre className="problem-workspace-result-pre">{r.expected}</pre>
-            </div>
-            <div className="problem-workspace-result-col">
-              <div className="problem-workspace-result-label">Output</div>
-              <pre className="problem-workspace-result-pre">{r.stdout ?? '(no output)'}</pre>
-            </div>
-          </div>
-          {!allCompileError && r.compileOutput && (
-            <>
-              <div className="problem-workspace-result-label">Compiler output</div>
-              <pre className="problem-workspace-result-pre problem-workspace-result-pre--err">{r.compileOutput}</pre>
-            </>
-          )}
-          {r.stderr && (
-            <>
-              <div className="problem-workspace-result-label">Stderr</div>
-              <pre className="problem-workspace-result-pre problem-workspace-result-pre--err">{r.stderr}</pre>
-            </>
-          )}
-        </div>
-      ))}
     </div>
   );
 }
@@ -183,7 +233,11 @@ function ProblemWorkspaceEditor({ contestId, index }) {
   const [code, setCode] = useState(() => loadDraft(storageKey, language));
   const [hasEdited, setHasEdited] = useState(false);
   const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
-  const [leftWidth, setLeftWidth] = useState(320);
+  // Percentage-of-viewport default (clamped, like LeetCode holds a
+  // proportion rather than a fixed pixel width) instead of a flat 320px -
+  // the drag handler below still clamps further edits to 220-800px.
+  const [leftWidth, setLeftWidth] = useState(() =>
+    Math.round(Math.min(800, Math.max(220, window.innerWidth * 0.42))));
   const containerRef = useRef(null);
   const runAbortRef = useRef(null);
 
@@ -196,6 +250,11 @@ function ProblemWorkspaceEditor({ contestId, index }) {
   const [runStatus, setRunStatus] = useState('idle'); // 'idle' | 'running' | 'done' | 'error'
   const [runResults, setRunResults] = useState(null);
   const [runError, setRunError] = useState('');
+  // Console tabs (Testcase / Test Result) and which sample's detail is
+  // shown, mirroring LeetCode's console structure instead of one flat
+  // "always show every sample stacked" list.
+  const [resultsTab, setResultsTab] = useState('testcase'); // 'testcase' | 'result'
+  const [selectedCase, setSelectedCase] = useState(0);
 
   useEffect(() => () => { runAbortRef.current?.abort(); }, []);
 
@@ -288,6 +347,8 @@ function ProblemWorkspaceEditor({ contestId, index }) {
     setRunStatus('running');
     setRunResults(null);
     setRunError('');
+    setSelectedCase(0);
+    setResultsTab('result');
     try {
       const res = await fetch('/api/run/samples', {
         method: 'POST',
@@ -334,6 +395,8 @@ function ProblemWorkspaceEditor({ contestId, index }) {
     setRunStatus('idle');
     setRunResults(null);
     setRunError('');
+    setResultsTab('testcase');
+    setSelectedCase(0);
     setCode(loadDraft(getDraftStorageKey(contestId, index, nextLanguage), nextLanguage));
     setHasEdited(false);
     setLanguage(nextLanguage);
@@ -370,7 +433,27 @@ function ProblemWorkspaceEditor({ contestId, index }) {
         {/* Left column: problem statement                                    */}
         {/* ---------------------------------------------------------------- */}
         <aside className="problem-workspace-panel problem-workspace-panel--statement">
-          <div className="problem-workspace-section-label">Codeforces Problem</div>
+          <div className="problem-workspace-stmt-tabs" role="tablist" aria-label="Problem panel">
+            <span className="problem-workspace-stmt-tab problem-workspace-stmt-tab--active" role="tab" aria-selected="true">
+              Description
+            </span>
+            <span
+              className="problem-workspace-stmt-tab problem-workspace-stmt-tab--disabled"
+              role="tab"
+              aria-disabled="true"
+              title="Not available for Codeforces problems"
+            >
+              Solutions
+            </span>
+            <span
+              className="problem-workspace-stmt-tab problem-workspace-stmt-tab--disabled"
+              role="tab"
+              aria-disabled="true"
+              title="Not available for Codeforces problems"
+            >
+              Submissions
+            </span>
+          </div>
 
           {stmtStatus === 'loading' && (
             <p className="problem-workspace-stmt-loading">Loading statement…</p>
@@ -399,6 +482,21 @@ function ProblemWorkspaceEditor({ contestId, index }) {
                 {contestId} {index}
               </div>
 
+              {(problemDetails.rating != null || problemDetails.tags?.length > 0) && (
+                <div className="problem-workspace-meta">
+                  {problemDetails.rating != null && (
+                    <span className="problem-workspace-badge">
+                      Rating {problemDetails.rating}
+                    </span>
+                  )}
+                  {problemDetails.tags?.map(tag => (
+                    <span key={tag} className="problem-workspace-tag">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {(statement?.timeLimit || statement?.memoryLimit) && (
                 <div className="problem-workspace-limits">
                   {statement.timeLimit && (
@@ -411,24 +509,6 @@ function ProblemWorkspaceEditor({ contestId, index }) {
                       🗄 {statement.memoryLimit}
                     </span>
                   )}
-                </div>
-              )}
-
-              <div className="problem-workspace-meta">
-                {problemDetails.rating != null && (
-                  <span className="problem-workspace-badge">
-                    Rating {problemDetails.rating}
-                  </span>
-                )}
-              </div>
-
-              {problemDetails.tags?.length > 0 && (
-                <div className="problem-workspace-tags">
-                  {problemDetails.tags.map(tag => (
-                    <span key={tag} className="problem-workspace-tag">
-                      {tag}
-                    </span>
-                  ))}
                 </div>
               )}
 
@@ -464,20 +544,16 @@ function ProblemWorkspaceEditor({ contestId, index }) {
                   )}
 
                   {statement.samples?.length > 0 && statement.samples.map((sample, i) => (
-                    <div key={i} className="problem-workspace-stmt-section">
-                      <h3 className="problem-workspace-stmt-heading">Example {i + 1}</h3>
-                      <div className="problem-workspace-sample">
-                        <div className="problem-workspace-sample-col">
-                          <div className="problem-workspace-sample-label">Input</div>
-                          <pre className="problem-workspace-sample-pre">
-                            {sample.input}
-                          </pre>
+                    <div key={i} className="problem-workspace-example">
+                      <div className="problem-workspace-example-title">Example {i + 1}:</div>
+                      <div className="problem-workspace-example-box">
+                        <div className="problem-workspace-example-row">
+                          <span className="problem-workspace-example-key">Input:</span>
+                          <pre className="problem-workspace-example-value">{sample.input}</pre>
                         </div>
-                        <div className="problem-workspace-sample-col">
-                          <div className="problem-workspace-sample-label">Output</div>
-                          <pre className="problem-workspace-sample-pre">
-                            {sample.output}
-                          </pre>
+                        <div className="problem-workspace-example-row">
+                          <span className="problem-workspace-example-key">Output:</span>
+                          <pre className="problem-workspace-example-value">{sample.output}</pre>
                         </div>
                       </div>
                     </div>
@@ -568,17 +644,50 @@ function ProblemWorkspaceEditor({ contestId, index }) {
           </div>
 
           <div className="problem-workspace-panel problem-workspace-panel--results">
-            <div className="problem-workspace-results-tabs">
-              <span className="problem-workspace-results-tab problem-workspace-results-tab--active">
+            <div className="problem-workspace-results-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={resultsTab === 'testcase'}
+                className={
+                  resultsTab === 'testcase'
+                    ? 'problem-workspace-results-tab problem-workspace-results-tab--active'
+                    : 'problem-workspace-results-tab'
+                }
+                onClick={() => setResultsTab('testcase')}
+              >
+                Testcase
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={resultsTab === 'result'}
+                className={
+                  resultsTab === 'result'
+                    ? 'problem-workspace-results-tab problem-workspace-results-tab--active'
+                    : 'problem-workspace-results-tab'
+                }
+                onClick={() => setResultsTab('result')}
+              >
                 Test Result
-              </span>
+              </button>
             </div>
-            <SampleResults
-              runStatus={runStatus}
-              runResults={runResults}
-              runError={runError}
-              hasSamples={statement?.samples?.length > 0}
-            />
+            {resultsTab === 'testcase' ? (
+              <TestcasePanel
+                samples={statement?.samples}
+                selectedCase={selectedCase}
+                onSelectCase={setSelectedCase}
+              />
+            ) : (
+              <TestResultPanel
+                runStatus={runStatus}
+                runResults={runResults}
+                runError={runError}
+                hasSamples={statement?.samples?.length > 0}
+                selectedCase={selectedCase}
+                onSelectCase={setSelectedCase}
+              />
+            )}
           </div>
         </section>
       </div>
